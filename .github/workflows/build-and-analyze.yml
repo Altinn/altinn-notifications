@@ -23,7 +23,6 @@ on:
       - '.github/workflows/send-slack-warning.yml'
       - '.github/workflows/assign-issue-to-project.yml'
   pull_request:
-    branches: [main]
     types: [opened, synchronize, reopened]
     paths-ignore: *paths-ignore
   workflow_dispatch:
