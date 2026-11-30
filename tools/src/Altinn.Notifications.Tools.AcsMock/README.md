@@ -57,7 +57,7 @@ The copies are queued and posted in the background, two seconds at most each. Wh
 
 ## Prerequisites
 
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+* [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 * The Service Bus emulator from `tools/asb-emulator` for delivery reports. Without it the mock still answers, but the sends stay at `Email_Succeeded`.
 
 ## Run with Aspire

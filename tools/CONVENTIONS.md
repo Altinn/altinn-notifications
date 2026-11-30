@@ -4,7 +4,7 @@ Conventions all tools in this directory must follow. New tools must adhere to th
 
 ## Project setup
 
-- Target `net10.0`.
+- Target `net11.0`.
 - Reference `Altinn.Notifications.Shared` (at `../../components/shared/src/Altinn.Notifications.Shared/`) for shared domain types.
 - Set a unique `<UserSecretsId>` in the `.csproj`, e.g. `my-tool-name-<short-guid>`.
 - Add an `AssemblyInfo.cs` with `[assembly: InternalsVisibleTo("Altinn.Notifications.Tools.Tests")]` so the shared test project can access internal types.
