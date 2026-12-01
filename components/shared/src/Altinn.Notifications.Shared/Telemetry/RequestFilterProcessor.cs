@@ -10,24 +10,20 @@ namespace Altinn.Notifications.Shared.Telemetry;
 /// <summary>
 /// Filter for requests (and child dependencies) that should not be logged.
 /// </summary>
-public class RequestFilterProcessor : BaseProcessor<Activity>
+/// <remarks>
+/// Initializes a new instance of the <see cref="RequestFilterProcessor"/> class.
+/// </remarks>
+public class RequestFilterProcessor(IHttpContextAccessor? httpContextAccessor = null) : BaseProcessor<Activity>()
 {
     /// <summary>The operation name of inbound HTTP request activities.</summary>
     protected const string RequestKind = "Microsoft.AspNetCore.Hosting.HttpRequestIn";
-    private static readonly string[] _excludedPaths = ["/health", "/health/live", "/health/ready", "/health/startup"];
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RequestFilterProcessor"/> class.
-    /// </summary>
-    public RequestFilterProcessor(IHttpContextAccessor? httpContextAccessor = null) : base()
-    {
-        HttpContextAccessor = httpContextAccessor;
-    }
+    private static readonly string[] _excludedPaths = ["/health", "/health/live", "/health/ready", "/health/startup"];
 
     /// <summary>
     /// Gets the HTTP context accessor.
     /// </summary>
-    protected IHttpContextAccessor? HttpContextAccessor { get; }
+    protected IHttpContextAccessor? HttpContextAccessor { get; } = httpContextAccessor;
 
     /// <summary>
     /// Determine whether to skip a request
