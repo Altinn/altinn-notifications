@@ -5,7 +5,9 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.Publishing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -123,11 +125,15 @@ if (serviceBusEmulator == "microsoft")
 else if (serviceBusEmulator == "openservicebus")
 {
     var explorerPort = builder.Configuration.GetValue("ServiceBus:ExplorerPort", 5400);
+    var (otlpEndpoint, otlpApiKey) = AddOpenServiceBusTelemetry();
     StartContainer("../asb-emulator", ["compose", "-f", "docker-compose.openservicebus.yaml", "up", "-d"], new()
     {
+        ["OSB_IMAGE"] = builder.Configuration["ServiceBus:OpenServiceBusImage"] ?? "mauritsarissen/openservicebus:1.12.1",
         ["OSB_HOST_AMQP_PORT"] = serviceBusAmqpPort.ToString(),
         ["OSB_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
         ["OSB_HOST_EXPLORER_PORT"] = explorerPort.ToString(),
+        ["OSB_OTLP_ENDPOINT"] = otlpEndpoint,
+        ["OSB_OTLP_HEADERS"] = "x-otlp-api-key=" + otlpApiKey,
     });
     serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "openservicebus")
         .WithUrl("http://localhost:" + explorerPort, "Explorer");
@@ -296,6 +302,25 @@ void WriteBrunoEnvironment(Dictionary<string, string> variables)
 
     lines.AddRange(remaining.Select(variable => variable.Key + "=" + variable.Value));
     File.WriteAllLines(Path.Combine(collection, ".env.v2 aspire"), lines);
+}
+
+// OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) to the dashboard over OTLP, from images
+// that have the exporter. The container reaches the dashboard as host.docker.internal, which the localhost certificate on the dashboard's
+// https OTLP endpoint does not cover, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on localhost only.
+// That endpoint still needs the dashboard's OTLP API key. The key is kept for the checkout instead of made for each run, so the
+// container's settings stay the same and compose does not recreate it, and empty its queues, on every start.
+(string Endpoint, string ApiKey) AddOpenServiceBusTelemetry()
+{
+    const string otlpHttpEndpointUrl = "ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL";
+    builder.Configuration[otlpHttpEndpointUrl] ??= "http://localhost:" + builder.Configuration.GetValue("ServiceBus:TelemetryPort", 21294);
+    string endpoint = new UriBuilder(builder.Configuration[otlpHttpEndpointUrl]!) { Host = "host.docker.internal" }.Uri.ToString().TrimEnd('/');
+
+    const string apiKeyName = "dashboard-otlp-api-key";
+    string apiKey = builder.Configuration["Parameters:" + apiKeyName] ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+    builder.AddParameter(apiKeyName, new KnownParameterDefault(apiKey), secret: true, persist: true);
+    builder.Configuration["AppHost:OtlpApiKey"] = apiKey;
+
+    return (endpoint, apiKey);
 }
 
 void StartContainer(string workingDirectory, string[] runtimeArgs, Dictionary<string, string>? environment = null)
@@ -549,4 +574,21 @@ async Task ShowTestResultAsync(ResourceNotificationService notifications, IResou
 
         await notifications.PublishUpdateAsync(tests, s => s with { State = result });
     }
+}
+
+/// <summary>
+/// A default for a persisted parameter whose value the app host needs while it builds the app model, before generated parameters
+/// have a value. Aspire saves it in the app host's secrets on the first run, and later runs read it from there.
+/// </summary>
+/// <param name="value">The value to use and save.</param>
+internal sealed class KnownParameterDefault(string value) : ParameterDefault
+{
+    /// <inheritdoc/>
+    public override string GetDefaultValue() => value;
+
+    /// <summary>
+    /// Writes a generated default, so a manifest never holds the value.
+    /// </summary>
+    /// <param name="context">The manifest being written.</param>
+    public override void WriteToManifest(ManifestPublishingContext context) => new GenerateParameterDefault { Special = false }.WriteToManifest(context);
 }

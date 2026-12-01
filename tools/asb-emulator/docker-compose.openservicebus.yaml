@@ -6,7 +6,7 @@ name: openservicebus
 services:
   openservicebus:
     container_name: "openservicebus"
-    image: mauritsarissen/openservicebus:1.12.1
+    image: "${OSB_IMAGE:-mauritsarissen/openservicebus:1.12.1}"
     volumes:
       - "./config.json:/etc/openservicebus/config.json:ro"
     ports:
@@ -17,3 +17,10 @@ services:
       OPENSERVICEBUS_CONFIG: /etc/openservicebus/config.json
       # Like the Microsoft emulator, every start begins with empty queues that are all Active.
       OPENSERVICEBUS__STORAGE__MODE: InMemory
+      # The app host points these at the Aspire dashboard. Images with OTLP export send the broker's traces and metrics there as
+      # servicebus; the 1.12.1 image ignores them. Left empty, nothing is exported.
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OSB_OTLP_ENDPOINT:-}"
+      OTEL_EXPORTER_OTLP_HEADERS: "${OSB_OTLP_HEADERS:-}"
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_SERVICE_NAME: servicebus
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"

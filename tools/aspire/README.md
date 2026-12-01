@@ -53,6 +53,8 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 | `ServiceBus:AmqpPort` | `5672` | Host port for AMQP. Another port gives the services and `mock-acs` a connection string with that port, e.g. to run one emulator next to the other |
 | `ServiceBus:HealthPort` | `5300` | Host port for the emulator's health endpoint. Change it if 5300 is taken, e.g. by Altinn localtest. |
 | `ServiceBus:ExplorerPort` | `5400` | Host port for the OpenServiceBus Explorer UI. Only used with `openservicebus`. |
+| `ServiceBus:OpenServiceBusImage` | `mauritsarissen/openservicebus:1.12.1` | The OpenServiceBus image, e.g. a local build with [telemetry](#openservicebus-telemetry). Only used with `openservicebus`. |
+| `ServiceBus:TelemetryPort` | `21294` | The dashboard's extra OTLP/HTTP port on localhost, where OpenServiceBus sends its [telemetry](#openservicebus-telemetry). Only used with `openservicebus`. |
 | `Auth:Mode` | `mock` | `mock` or `at23`, see [Authentication](#authentication) |
 | `Auth:Port` | `5094` | Port of the `mock-auth` resource |
 | `Acs:Mode` | `mock` | `mock` or `real`, see [Email through the ACS mock](#email-through-the-acs-mock) |
@@ -135,7 +137,29 @@ To try OpenServiceBus next to a running Microsoft emulator, move its ports:
 }
 ```
 
-OpenServiceBus has an OpenTelemetry meter, but the 1.12.1 image ships no exporter, so nothing reaches the dashboard's Metrics page. The queue resources show the message counts instead.
+### OpenServiceBus telemetry
+
+OpenServiceBus records its own traces and metrics, and the app host points the container at the dashboard. The 1.12.1 image has no exporter, so nothing arrives from it, and the queue resources show the message counts instead. An image with OTLP export (not released yet, see [mauritsarissen/OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus)) sends them as `servicebus`:
+
+* Traces: `osb.send`, `osb.receive` and `osb.settle` for every message, with the queue in `messaging.destination.name`.
+* Metrics: `osb.messages.sent`, `.received`, `.dispositioned`, `.deadlettered` and `.expired`, the `osb.message.delivery_count` histogram, and `osb.queue.depth` per queue, every 5 seconds.
+
+To use a local build of it:
+
+```json
+{
+  "ServiceBus": {
+    "Emulator": "openservicebus",
+    "OpenServiceBusImage": "openservicebus:otlp-dev"
+  }
+}
+```
+
+How it reaches the dashboard:
+
+* The container reaches the dashboard as `host.docker.internal`, which the localhost certificate on the dashboard's OTLP endpoint does not cover. So with `openservicebus` the dashboard also takes OTLP over plain HTTP on `localhost:21294` (`ServiceBus:TelemetryPort`).
+* That endpoint needs the dashboard's OTLP API key like the other one. The app host keeps the key for the checkout, in the parameter `dashboard-otlp-api-key` (`aspire secret list`), instead of making a new one on each run. The container's settings then stay the same, so compose does not recreate it and empty its queues on every start.
+* Changing the image or the key recreates the container on the next start.
 
 ## Authentication
 
