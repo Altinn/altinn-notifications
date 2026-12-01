@@ -34,6 +34,7 @@ concurrency:
 jobs:
   validate-solutions:
     name: Validate Solution Structure
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     permissions:
       contents: read
