@@ -227,7 +227,12 @@ public class ProcessItemsBackgroundService : BackgroundService
             (nameof(config.SmsDaytimeNotificationsProcessLoopConfig), config.SmsDaytimeNotificationsProcessLoopConfig.TaskCount),
             (nameof(config.SmsAnytimeNotificationsProcessLoopConfig), config.SmsAnytimeNotificationsProcessLoopConfig.TaskCount),
             (nameof(config.PastDueOrdersProcessLoopConfig), config.PastDueOrdersProcessLoopConfig.TaskCount),
-            (nameof(config.RetryOrdersProcessLoopConfig), config.RetryOrdersProcessLoopConfig.TaskCount)
+            (nameof(config.RetryOrdersProcessLoopConfig), config.RetryOrdersProcessLoopConfig.TaskCount),
+            (nameof(config.EmailDaytimeRetryNotificationsProcessLoopConfig), config.EmailDaytimeRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.EmailAnytimeRetryNotificationsProcessLoopConfig), config.EmailAnytimeRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.ComposedEmailRetryNotificationsProcessLoopConfig), config.ComposedEmailRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.SmsDaytimeRetryNotificationsProcessLoopConfig), config.SmsDaytimeRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.SmsAnytimeRetryNotificationsProcessLoopConfig), config.SmsAnytimeRetryNotificationsProcessLoopConfig.TaskCount)
         ];
 
         foreach ((string name, int count) in taskCounts)

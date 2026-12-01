@@ -44,6 +44,11 @@ public sealed class DynamicConfigService(
         config.SmsAnytimeNotificationsProcessLoopConfig = ApplyOverride(staticConfig.SmsAnytimeNotificationsProcessLoopConfig, nameof(NotificationConfig.SmsAnytimeNotificationsProcessLoopConfig));
         config.PastDueOrdersProcessLoopConfig = ApplyOverride(staticConfig.PastDueOrdersProcessLoopConfig, nameof(NotificationConfig.PastDueOrdersProcessLoopConfig));
         config.RetryOrdersProcessLoopConfig = ApplyOverride(staticConfig.RetryOrdersProcessLoopConfig, nameof(NotificationConfig.RetryOrdersProcessLoopConfig));
+        config.EmailDaytimeRetryNotificationsProcessLoopConfig = ApplyOverride(staticConfig.EmailDaytimeRetryNotificationsProcessLoopConfig, nameof(NotificationConfig.EmailDaytimeRetryNotificationsProcessLoopConfig));
+        config.EmailAnytimeRetryNotificationsProcessLoopConfig = ApplyOverride(staticConfig.EmailAnytimeRetryNotificationsProcessLoopConfig, nameof(NotificationConfig.EmailAnytimeRetryNotificationsProcessLoopConfig));
+        config.ComposedEmailRetryNotificationsProcessLoopConfig = ApplyOverride(staticConfig.ComposedEmailRetryNotificationsProcessLoopConfig, nameof(NotificationConfig.ComposedEmailRetryNotificationsProcessLoopConfig));
+        config.SmsDaytimeRetryNotificationsProcessLoopConfig = ApplyOverride(staticConfig.SmsDaytimeRetryNotificationsProcessLoopConfig, nameof(NotificationConfig.SmsDaytimeRetryNotificationsProcessLoopConfig));
+        config.SmsAnytimeRetryNotificationsProcessLoopConfig = ApplyOverride(staticConfig.SmsAnytimeRetryNotificationsProcessLoopConfig, nameof(NotificationConfig.SmsAnytimeRetryNotificationsProcessLoopConfig));
 
         return (config, _podCount);
 
