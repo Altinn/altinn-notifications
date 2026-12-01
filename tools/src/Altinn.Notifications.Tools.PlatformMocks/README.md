@@ -84,7 +84,7 @@ Requests no mapping matches get a 404. When `FallbackUrl` is set, they go to `{F
 
 ## Prerequisites
 
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+* [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 
 ## Run with Aspire
 

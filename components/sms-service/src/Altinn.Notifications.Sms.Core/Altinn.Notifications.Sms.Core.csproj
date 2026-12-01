@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<ProjectGuid>{184897A2-F52D-400A-BD50-FEB6554845AF}</ProjectGuid>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<PackageReference Include="LinkMobilityNE.PSWin.Receiver" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
 	</ItemGroup>
 
 </Project>
