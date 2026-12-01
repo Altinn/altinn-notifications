@@ -161,6 +161,7 @@ void ConfigureServices(IServiceCollection services, ConfigurationManager configu
     services.AddHealthChecks()
         .AddCheck<HealthCheck>("notifications_emails_health_check", tags: [HealthCheckTags.Live])
         .AddLifecycleHealthChecks();
+    services.AddGracefulShutdown();
     services.AddCoreServices(configuration);
     services.AddIntegrationServices(configuration);
     services.AddWolverineServices(configuration, appBuilder.Environment);

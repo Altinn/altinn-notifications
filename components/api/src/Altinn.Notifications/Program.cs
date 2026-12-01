@@ -221,8 +221,7 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
         .AddCheck<HealthCheck>("notifications_health_check", tags: [HealthCheckTags.Live])
         .AddLifecycleHealthChecks();
 
-    // Finish in-flight work before the default Kubernetes terminationGracePeriodSeconds (30s) sends SIGKILL.
-    services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(25));
+    services.AddGracefulShutdown();
     services.AddSingleton<IHealthCheckPublisher, HealthCheckMetricsPublisher>();
     services.Configure<HealthCheckPublisherOptions>(options =>
     {

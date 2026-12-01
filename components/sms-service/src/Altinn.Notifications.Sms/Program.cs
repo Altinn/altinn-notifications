@@ -172,6 +172,7 @@ void ConfigureServices(IServiceCollection services, ConfigurationManager configu
     services.AddHealthChecks()
         .AddCheck<HealthCheck>("notifications_sms_health_check", tags: [HealthCheckTags.Live])
         .AddLifecycleHealthChecks();
+    services.AddGracefulShutdown();
 
     services.AddCoreServices();
     services.AddSmsGatewayServices(configuration);
