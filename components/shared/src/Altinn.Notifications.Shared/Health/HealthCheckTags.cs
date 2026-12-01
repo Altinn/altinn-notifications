@@ -8,7 +8,7 @@ public static class HealthCheckTags
 {
     /// <summary>
     /// Identifies a check of an external dependency, such as the Wolverine listeners and the Azure Service Bus queues.
-    /// It is reported on <c>/health</c> but does not affect <c>/health/ready</c>.
+    /// It is not evaluated by any health endpoint and is only published as a metric.
     /// </summary>
     public const string Dependency = "dependency";
 
@@ -18,7 +18,7 @@ public static class HealthCheckTags
     public const string Lifecycle = "lifecycle";
 
     /// <summary>
-    /// Identifies a check of the process itself. It is evaluated by <c>/health/live</c> and must not depend on external resources.
+    /// Identifies a check of the process itself. It is evaluated by <c>/health/live</c> and by the legacy <c>/health</c> endpoint, and must not depend on external resources.
     /// </summary>
     public const string Live = "live";
 

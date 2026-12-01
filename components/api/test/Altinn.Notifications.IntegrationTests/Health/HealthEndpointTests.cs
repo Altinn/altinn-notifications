@@ -14,14 +14,9 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Health;
 
-public class HealthEndpointTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+public class HealthEndpointTests(IntegrationTestWebApplicationFactory<Program> factory) : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
 {
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
-
-    public HealthEndpointTests(IntegrationTestWebApplicationFactory<Program> factory)
-    {
-        _factory = factory;
-    }
+    private readonly IntegrationTestWebApplicationFactory<Program> _factory = factory;
 
     [Fact]
     public async Task Ready_WithUnhealthyDependencyCheck_ReturnsOk()
@@ -32,6 +27,20 @@ public class HealthEndpointTests : IClassFixture<IntegrationTestWebApplicationFa
         using HttpResponseMessage ready = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(HealthCheckTags.Ready)]
+    [InlineData(HealthCheckTags.Startup)]
+    [InlineData(HealthCheckTags.Dependency)]
+    public async Task Health_WithUnhealthyCheckOutsideLiveness_ReturnsOk(string tag)
+    {
+        using var factory = CreateFactoryWithUnhealthyCheck(tag);
+        using HttpClient client = factory.CreateClient();
+
+        using HttpResponseMessage response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -107,9 +116,9 @@ public class HealthEndpointTests : IClassFixture<IntegrationTestWebApplicationFa
         using var factory = CreateFactoryWithUnhealthyCheck(HealthCheckTags.Startup);
         using HttpClient client = factory.CreateClient();
 
-        using HttpResponseMessage startup = await client.GetAsync("/health/startup", TestContext.Current.CancellationToken);
         using HttpResponseMessage live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
         using HttpResponseMessage ready = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+        using HttpResponseMessage startup = await client.GetAsync("/health/startup", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, startup.StatusCode);
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);

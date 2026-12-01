@@ -44,7 +44,8 @@ public static class HealthCheckExtensions
 
     /// <summary>
     /// Registers dependency checks for the Wolverine listeners and for each Azure Service Bus queue that the service listens to.
-    /// The checks do not affect <c>/health/ready</c>.
+    /// The checks are not part of any health endpoint, so a dependency outage neither restarts pods nor makes them unready.
+    /// Their results are only published as a metric by <see cref="AddHealthCheckMetricsPublisher"/>.
     /// </summary>
     /// <param name="healthChecks">The health checks builder.</param>
     /// <param name="serviceBusConnectionString">The Azure Service Bus connection string.</param>
@@ -102,11 +103,23 @@ public static class HealthCheckExtensions
     /// <summary>
     /// Maps <c>/health</c>, <c>/health/live</c>, <c>/health/startup</c> and <c>/health/ready</c>.
     /// </summary>
+    /// <remarks>
+    /// The legacy <c>/health</c> endpoint evaluates the same checks as <c>/health/live</c>, so probes that still target it
+    /// are not affected by dependency, readiness or lifecycle state. It can be removed once every probe uses a dedicated endpoint.
+    /// </remarks>
     /// <param name="endpoints">The endpoint route builder.</param>
     /// <returns>The same builder, for chaining.</returns>
     public static IEndpointRouteBuilder MapNotificationsHealthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapHealthChecks("/health");
+        endpoints.MapHealthChecks("/health", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains(HealthCheckTags.Live)
+        });
+
+        endpoints.MapHealthChecks("/health/ready", new HealthCheckOptions
+        {
+            Predicate = check => check.Tags.Contains(HealthCheckTags.Ready)
+        });
 
         endpoints.MapHealthChecks("/health/live", new HealthCheckOptions
         {
@@ -116,11 +129,6 @@ public static class HealthCheckExtensions
         endpoints.MapHealthChecks("/health/startup", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(HealthCheckTags.Startup)
-        });
-
-        endpoints.MapHealthChecks("/health/ready", new HealthCheckOptions
-        {
-            Predicate = check => check.Tags.Contains(HealthCheckTags.Ready)
         });
 
         return endpoints;
