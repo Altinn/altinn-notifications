@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -195,6 +196,41 @@ public class PlatformMocksServiceTests
 
         Assert.True(result.IsError);
         Assert.Equal(expectedStatusCode, result.Match(_ => -1, error => error.StatusCode));
+    }
+
+    [Fact]
+    public async Task Conditions_Https_ServesACertificateForConditionsDevLocalhost()
+    {
+        RunningMocks mocks;
+        try
+        {
+            mocks = await StartAsync(s => s.Conditions.Https = true);
+        }
+        catch (Exception ex) when (IsMissingDevelopmentCertificate(ex))
+        {
+            Assert.Skip("There is no ASP.NET Core development certificate. Create one with dotnet dev-certs https --trust.");
+            throw;
+        }
+
+        await using var _ = mocks;
+        var url = new UriBuilder(mocks.Urls["conditions"]) { Host = "conditions.dev.localhost", Path = "/condition/true" }.Uri;
+        var errors = SslPolicyErrors.None;
+        using var handler = new HttpClientHandler
+        {
+            // A build agent has the development certificate without trusting it, so only the name is checked here.
+            ServerCertificateCustomValidationCallback = (_, _, _, policyErrors) =>
+            {
+                errors = policyErrors;
+                return (policyErrors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None;
+            },
+        };
+
+        var result = await new SendConditionClient(new HttpClient(handler)).CheckSendCondition(url);
+
+        Assert.Equal(Uri.UriSchemeHttps, url.Scheme);
+        Assert.Equal(SslPolicyErrors.None, errors & SslPolicyErrors.RemoteCertificateNameMismatch);
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Match(sendNotification => sendNotification, _ => false));
     }
 
     [Fact]
@@ -441,6 +477,7 @@ public class PlatformMocksServiceTests
             settings.Register.Port = FreePort();
             settings.Authorization.Port = FreePort();
             settings.Conditions.Port = FreePort();
+            settings.Conditions.Https = false; // A build agent does not trust the development certificate. See Conditions_Https_ServesACertificateForConditionsDevLocalhost.
             settings.Maskinporten.Port = FreePort();
             settings.Dialogporten.Port = FreePort();
             settings.Dialogporten.DeniedDialogs = [DeniedDialog];
@@ -467,6 +504,19 @@ public class PlatformMocksServiceTests
         for (; ex != null; ex = ex.InnerException)
         {
             if (ex is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsMissingDevelopmentCertificate(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException)
+        {
+            if (ex.Message.Contains("developer certificate", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

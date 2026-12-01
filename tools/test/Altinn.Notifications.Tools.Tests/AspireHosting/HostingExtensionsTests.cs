@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 
+using Altinn.Notifications.Extensions;
 using Altinn.Notifications.Tools.TestHarness.Triggers;
 
 using Aspire.Hosting;
@@ -175,6 +176,7 @@ public partial class HostingExtensionsTests
         Assert.Equal("6121", mockEnvironment["PlatformMocksSettings__Register__Port"]);
         Assert.Equal("http://localhost:5197/token", apiEnvironment["SendConditionClient__MaskinportenSettings__TokenEndpoint"]);
         Assert.NotEmpty(apiEnvironment["SendConditionClient__MaskinportenSettings__EncodedJwk"]);
+        Assert.Equal("true", mockEnvironment["PlatformMocksSettings__Conditions__Https"]);
         Assert.Contains(api.Resource.Annotations.OfType<WaitAnnotation>(), w => w.Resource == mocks.Resource);
     }
 
@@ -195,6 +197,16 @@ public partial class HostingExtensionsTests
         Assert.False(apiEnvironment.ContainsKey("PlatformSettings__ApiRegisterEndpoint"));
         Assert.False(apiEnvironment.ContainsKey("RegisterSettings__ApiEndpoint"));
         Assert.DoesNotContain(apiEnvironment.Keys, key => key.StartsWith("SendConditionClient__MaskinportenSettings__"));
+    }
+
+    [Fact]
+    public void ConditionUrls_AreHttpsOnAHostNameTheApiAcceptsAndTheDevelopmentCertificateCovers()
+    {
+        var urls = PlatformMocksBuilderExtensions.ConditionUrls(6199);
+
+        Assert.Equal(["true", "false", "corrupt", "error"], urls.Keys);
+        Assert.Equal("https://conditions.dev.localhost:6199/condition/true", urls["true"]);
+        Assert.All(urls.Values, url => Assert.True(new Uri(url).IsValidUrl(), url));
     }
 
     [Fact]
