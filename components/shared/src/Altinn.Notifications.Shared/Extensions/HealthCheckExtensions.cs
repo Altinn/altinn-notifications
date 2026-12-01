@@ -1,15 +1,22 @@
 using Altinn.Notifications.Shared.Health;
+using Altinn.Notifications.Shared.Telemetry;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+using OpenTelemetry.Metrics;
+
 using Wolverine.HealthChecks;
 
 namespace Altinn.Notifications.Shared.Extensions;
 
 /// <summary>
-/// Extension methods for the startup, readiness and liveness health checks shared by the notification services.
+/// Extension methods for the startup, readiness and liveness health checks shared by the notification services,
+/// and for publishing the result of the checks as metrics.
 /// </summary>
 public static class HealthCheckExtensions
 {
@@ -63,6 +70,33 @@ public static class HealthCheckExtensions
         }
 
         return healthChecks;
+    }
+
+    /// <summary>
+    /// Publishes the result of every health check except the lifecycle checks as a metric, using <see cref="HealthCheckMetricsPublisher"/>.
+    /// The first publish happens 5 seconds after startup and then every 30 seconds.
+    /// </summary>
+    /// <remarks>
+    /// Also subscribes the OpenTelemetry meter of the publisher, so the service does not add <see cref="HealthCheckMetricsPublisher.MeterName"/> to its own meters.
+    /// </remarks>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The same service collection, for chaining.</returns>
+    public static IServiceCollection AddHealthCheckMetricsPublisher(this IServiceCollection services)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHealthCheckPublisher, HealthCheckMetricsPublisher>());
+
+        services.ConfigureOpenTelemetryMeterProvider(meterProvider => meterProvider.AddMeter(HealthCheckMetricsPublisher.MeterName));
+
+        services.Configure<HealthCheckPublisherOptions>(options =>
+        {
+            options.Delay = TimeSpan.FromSeconds(5);
+            options.Period = TimeSpan.FromSeconds(30);
+
+            // Lifecycle checks flip during every rollout and would otherwise look like dependency failures in monitoring.
+            options.Predicate = check => !check.Tags.Contains(HealthCheckTags.Lifecycle);
+        });
+
+        return services;
     }
 
     /// <summary>

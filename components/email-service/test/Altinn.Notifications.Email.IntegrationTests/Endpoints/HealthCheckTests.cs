@@ -1,7 +1,9 @@
 ﻿using Altinn.Notifications.Email.Health;
 using Altinn.Notifications.Shared.Health;
+using Altinn.Notifications.Shared.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 using Moq;
@@ -76,5 +78,15 @@ public class HealthCheckTests : IClassFixture<IntegrationTestWebApplicationFacto
         Assert.Equal(200, (int)readyBefore.StatusCode);
         Assert.Equal(503, (int)ready.StatusCode);
         Assert.Equal(200, (int)live.StatusCode);
+    }
+
+    [Fact]
+    public void MetricsPublisher_IsRegistered()
+    {
+        // Act
+        var publishers = _factory.Services.GetServices<IHealthCheckPublisher>().ToList();
+
+        // Assert
+        Assert.IsType<HealthCheckMetricsPublisher>(Assert.Single(publishers));
     }
 }

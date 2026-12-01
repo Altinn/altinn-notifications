@@ -32,7 +32,6 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using FluentValidation;
 
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -175,7 +174,6 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
                 "System.Net.Http",
                 DeliveryReportMetrics.MeterName,
                 BacklogMetrics.MeterName,
-                HealthCheckMetricsPublisher.MeterName,
                 DeprecatedEndpointAttribute.MeterName);
         })
         .WithTracing(tracing =>
@@ -222,15 +220,7 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
         .AddLifecycleHealthChecks();
 
     services.AddGracefulShutdown();
-    services.AddSingleton<IHealthCheckPublisher, HealthCheckMetricsPublisher>();
-    services.Configure<HealthCheckPublisherOptions>(options =>
-    {
-        options.Delay = TimeSpan.FromSeconds(5);
-        options.Period = TimeSpan.FromSeconds(30);
-
-        // Lifecycle checks flip during every rollout and would otherwise look like dependency failures in monitoring.
-        options.Predicate = check => !check.Tags.Contains(HealthCheckTags.Lifecycle);
-    });
+    services.AddHealthCheckMetricsPublisher();
     services.AddPostgresHealthChecks();
 
     services.AddSingleton(config);

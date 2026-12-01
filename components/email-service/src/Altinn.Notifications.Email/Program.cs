@@ -15,11 +15,13 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Azure.Security.KeyVault.Secrets;
 
 using Microsoft.Extensions.FileProviders;
+
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+
 using Swashbuckle.AspNetCore.Filters;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -163,6 +165,7 @@ void ConfigureServices(IServiceCollection services, ConfigurationManager configu
         .AddLifecycleHealthChecks();
     services.AddGracefulShutdown();
     services.AddCoreServices(configuration);
+    services.AddHealthCheckMetricsPublisher();
     services.AddIntegrationServices(configuration);
     services.AddWolverineServices(configuration, appBuilder.Environment);
 }

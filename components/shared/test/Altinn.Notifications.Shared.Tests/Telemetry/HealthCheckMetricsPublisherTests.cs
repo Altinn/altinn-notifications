@@ -1,12 +1,12 @@
 using System.Diagnostics.Metrics;
 
-using Altinn.Notifications.Integrations.Telemetry;
+using Altinn.Notifications.Shared.Telemetry;
 
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 using Xunit;
 
-namespace Altinn.Notifications.Tests.Notifications.Integrations.Telemetry;
+namespace Altinn.Notifications.Shared.Tests.Telemetry;
 
 public sealed class HealthCheckMetricsPublisherTests : IDisposable
 {

@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace Altinn.Notifications.Integrations.Telemetry;
+namespace Altinn.Notifications.Shared.Telemetry;
 
 /// <summary>
 /// Publishes the result of each registered health check as a gauge metric,
