@@ -64,6 +64,6 @@ public static class ServiceCollectionExtensions
     public static void AddPostgresHealthChecks(this IServiceCollection services)
     {
         services.AddHealthChecks()
-            .AddCheck<PostgresHealthCheck>("notifications_postgres_health_check", timeout: TimeSpan.FromSeconds(5), tags: [HealthCheckTags.Ready]);
+            .AddCheck<PostgresHealthCheck>("notifications_postgres_health_check", timeout: TimeSpan.FromSeconds(2), tags: [HealthCheckTags.Ready]);
     }
 }
