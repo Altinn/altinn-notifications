@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<UserSecretsId>f636fc11-c187-4891-8d26-c9f18fd616b5</UserSecretsId>
 		<ProjectGuid>{560E000A-D3C6-4B73-8893-1E87498A3D19}</ProjectGuid>
 	</PropertyGroup>

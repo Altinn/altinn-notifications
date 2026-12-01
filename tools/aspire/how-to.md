@@ -23,7 +23,7 @@ Run the `aspire` commands from `tools/aspire`. Put your own settings in a git-ig
 
 ## Start the stack the first time
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), the [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later, and Docker or Podman. `aspire --version` shows the CLI version, and `aspire update --self` updates it.
+1. Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), the [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later, and Docker or Podman. `aspire --version` shows the CLI version, and `aspire update --self` updates it.
 2. Create the `notifications-db` container as shown in [Prerequisites](README.md#prerequisites). The API creates the tables when it starts.
 3. Start the app host:
 
