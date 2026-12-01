@@ -18,10 +18,10 @@ public sealed class HealthCheckMetricsPublisherTests : IDisposable
     }
 
     [Theory]
-    [InlineData(HealthStatus.Healthy, 1)]
-    [InlineData(HealthStatus.Degraded, 0)]
+    [InlineData(HealthStatus.Healthy, 2)]
+    [InlineData(HealthStatus.Degraded, 1)]
     [InlineData(HealthStatus.Unhealthy, 0)]
-    public async Task PublishAsync_RecordsOneForHealthyAndZeroForOtherStatuses(HealthStatus status, int expected)
+    public async Task PublishAsync_RecordsTwoForHealthyOneForDegradedAndZeroForUnhealthy(HealthStatus status, int expected)
     {
         var measurements = new List<(string Check, int Value)>();
         using var listener = CreateListener(measurements);
@@ -41,7 +41,7 @@ public sealed class HealthCheckMetricsPublisherTests : IDisposable
             CreateReport(("postgres", HealthStatus.Healthy), ("service_bus", HealthStatus.Unhealthy)),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal([("postgres", 1), ("service_bus", 0)], measurements.OrderBy(m => m.Check));
+        Assert.Equal([("postgres", 2), ("service_bus", 0)], measurements.OrderBy(m => m.Check));
     }
 
     /// <summary>
@@ -64,7 +64,9 @@ public sealed class HealthCheckMetricsPublisherTests : IDisposable
 
         listener.SetMeasurementEventCallback<int>((instrument, value, tags, state) =>
         {
-            var check = tags.ToArray().Single(t => t.Key == HealthCheckMetricsPublisher.CheckTagName);
+            // The status is the value, so any other tag would split a check into several time series.
+            var check = Assert.Single(tags.ToArray());
+            Assert.Equal(HealthCheckMetricsPublisher.CheckTagName, check.Key);
             measurements.Add(((string)check.Value!, value));
         });
 

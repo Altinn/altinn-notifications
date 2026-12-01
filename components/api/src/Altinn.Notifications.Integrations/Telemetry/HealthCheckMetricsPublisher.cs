@@ -21,7 +21,7 @@ public sealed class HealthCheckMetricsPublisher : IHealthCheckPublisher, IDispos
     public const string MeterName = "Altinn.Notifications.HealthCheck";
 
     /// <summary>
-    /// The name of the gauge. The value is 1 when the check is healthy and 0 otherwise.
+    /// The name of the gauge. The value is 2 when the check is healthy, 1 when it is degraded and 0 when it is unhealthy.
     /// </summary>
     public const string StatusGaugeName = "notifications_health_check_status";
 
@@ -35,7 +35,7 @@ public sealed class HealthCheckMetricsPublisher : IHealthCheckPublisher, IDispos
     public HealthCheckMetricsPublisher()
     {
         _meter = new Meter(MeterName);
-        _statusGauge = _meter.CreateGauge<int>(StatusGaugeName, description: "Health check status per check. 1 is healthy, 0 is degraded or unhealthy.");
+        _statusGauge = _meter.CreateGauge<int>(StatusGaugeName, description: "Health check status per check. 2 is healthy, 1 is degraded, 0 is unhealthy.");
     }
 
     /// <inheritdoc />
@@ -55,5 +55,15 @@ public sealed class HealthCheckMetricsPublisher : IHealthCheckPublisher, IDispos
         _meter.Dispose();
     }
 
-    private static int ToGaugeValue(HealthStatus status) => status == HealthStatus.Healthy ? 1 : 0;
+    /// <summary>
+    /// Maps a health status to the value recorded on the status gauge.
+    /// </summary>
+    /// <param name="status">The status reported by a health check.</param>
+    /// <returns>2 when healthy, 1 when degraded and 0 when unhealthy. Any other status is treated as unhealthy.</returns>
+    private static int ToGaugeValue(HealthStatus status) => status switch
+    {
+        HealthStatus.Healthy => 2,
+        HealthStatus.Degraded => 1,
+        _ => 0
+    };
 }
