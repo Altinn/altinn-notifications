@@ -29,6 +29,11 @@ public static class PlatformMocksBuilderExtensions
     ];
 
     /// <summary>
+    /// The condition mock's answers, each on <c>/condition/{answer}</c>.
+    /// </summary>
+    private static readonly string[] _conditions = ["true", "false", "corrupt", "error"];
+
+    /// <summary>
     /// Adds the platform mocks as a child of the test harness control panel. Each system can be turned off or moved to another port
     /// with <c>&lt;system&gt;:Enabled</c> and <c>&lt;system&gt;:Port</c> in <paramref name="settings"/>.
     /// </summary>
@@ -79,7 +84,7 @@ public static class PlatformMocksBuilderExtensions
     public static IReadOnlyDictionary<string, string> ConditionUrls(int port)
     {
         string baseUrl = new UriBuilder(Uri.UriSchemeHttps, "conditions.dev.localhost", port, "condition/").Uri.AbsoluteUri;
-        return new[] { "true", "false", "corrupt", "error" }.ToDictionary(condition => condition, condition => baseUrl + condition);
+        return _conditions.ToDictionary(condition => condition, condition => baseUrl + condition);
     }
 
     /// <summary>
