@@ -141,8 +141,8 @@ To try OpenServiceBus next to a running Microsoft emulator, move its ports:
 
 OpenServiceBus records its own traces and metrics, and the app host points the container at the dashboard. The 1.12.1 image has no exporter, so nothing arrives from it, and the queue resources show the message counts instead. An image with OTLP export (not released yet, see [mauritsarissen/OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus)) sends them as `servicebus`:
 
-* Traces: `osb.send`, `osb.receive` and `osb.settle` for every message, with the queue in `messaging.destination.name`.
-* Metrics: `osb.messages.sent`, `.received`, `.dispositioned`, `.deadlettered` and `.expired`, the `osb.message.delivery_count` histogram, and `osb.queue.depth` per queue, every 5 seconds.
+* Traces: `osb.send`, `osb.receive` and `osb.settle` for every message, with the queue in `messaging.destination.name`. Each is a trace of its own: OpenServiceBus does not continue the sender's trace.
+* Metrics: `osb.messages.sent`, `.received`, `.dispositioned`, `.deadlettered` and `.expired`, and `osb.queue.depth` per queue, every 5 seconds. A counter shows up once it has counted something.
 
 To use a local build of it:
 
@@ -157,7 +157,7 @@ To use a local build of it:
 
 How it reaches the dashboard:
 
-* The container reaches the dashboard as `host.docker.internal`, which the localhost certificate on the dashboard's OTLP endpoint does not cover. So with `openservicebus` the dashboard also takes OTLP over plain HTTP on `localhost:21294` (`ServiceBus:TelemetryPort`).
+* The container reaches the dashboard as `host.docker.internal`, but it does not trust the development certificate on the dashboard's https OTLP endpoint. So with `openservicebus` the dashboard also takes OTLP over plain HTTP on `localhost:21294` (`ServiceBus:TelemetryPort`), and the app host sets `ASPIRE_ALLOW_UNSECURED_TRANSPORT`, without which Aspire refuses an http endpoint. The dashboard and its other endpoints stay on https.
 * That endpoint needs the dashboard's OTLP API key like the other one. The app host keeps the key for the checkout, in the parameter `dashboard-otlp-api-key` (`aspire secret list`), instead of making a new one on each run. The container's settings then stay the same, so compose does not recreate it and empty its queues on every start.
 * Changing the image or the key recreates the container on the next start.
 

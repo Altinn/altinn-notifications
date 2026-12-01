@@ -305,14 +305,20 @@ void WriteBrunoEnvironment(Dictionary<string, string> variables)
 }
 
 // OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) to the dashboard over OTLP, from images
-// that have the exporter. The container reaches the dashboard as host.docker.internal, which the localhost certificate on the dashboard's
-// https OTLP endpoint does not cover, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on localhost only.
+// that have the exporter. The container reaches the dashboard as host.docker.internal, but it does not trust the development
+// certificate on the dashboard's https OTLP endpoint, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on
+// localhost only. Aspire refuses an http endpoint unless unsecured transport is allowed, which this turns on for that reason alone.
 // That endpoint still needs the dashboard's OTLP API key. The key is kept for the checkout instead of made for each run, so the
 // container's settings stay the same and compose does not recreate it, and empty its queues, on every start.
 (string Endpoint, string ApiKey) AddOpenServiceBusTelemetry()
 {
     const string otlpHttpEndpointUrl = "ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL";
     builder.Configuration[otlpHttpEndpointUrl] ??= "http://localhost:" + builder.Configuration.GetValue("ServiceBus:TelemetryPort", 21294);
+    if (builder.Configuration[otlpHttpEndpointUrl]!.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Configuration["ASPIRE_ALLOW_UNSECURED_TRANSPORT"] = "true";
+    }
+
     string endpoint = new UriBuilder(builder.Configuration[otlpHttpEndpointUrl]!) { Host = "host.docker.internal" }.Uri.ToString().TrimEnd('/');
 
     const string apiKeyName = "dashboard-otlp-api-key";
