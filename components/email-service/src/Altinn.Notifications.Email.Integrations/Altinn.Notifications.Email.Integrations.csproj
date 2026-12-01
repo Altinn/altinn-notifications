@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ProjectGuid>{5D57ECC2-4931-4852-B501-2F2B6DADE6EF}</ProjectGuid>
   </PropertyGroup>
 
