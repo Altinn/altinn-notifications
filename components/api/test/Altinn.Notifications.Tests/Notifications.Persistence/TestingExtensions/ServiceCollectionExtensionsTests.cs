@@ -30,7 +30,7 @@ public class ServiceCollectionExtensionsTests
 
         Assert.Equal("notifications_postgres_health_check", registration.Name);
         Assert.Equal([HealthCheckTags.Ready], registration.Tags);
-        Assert.Equal(TimeSpan.FromSeconds(5), registration.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(2), registration.Timeout);
     }
 
     [Fact]
