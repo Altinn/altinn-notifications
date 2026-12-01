@@ -98,17 +98,67 @@ else if (authMode != "at23")
     throw new InvalidOperationException($"Auth:Mode must be 'mock' or 'at23', not '{authMode}'.");
 }
 
-// The services only use AMQP on 5672. The emulator's HTTP port is just for the health check, so it can move if 5300 is taken.
+// microsoft: Microsoft's emulator and its SQL Server, from tools/asb-emulator/docker-compose.yaml. openservicebus: OpenServiceBus, a
+// single container from docker-compose.openservicebus.yaml that reads the same config.json and has an Explorer UI. Both serve /health
+// on the HTTP port, which can move if 5300 is taken. The services use AMQP on 5672; ServiceBus:AmqpPort moves it, e.g. to run one
+// emulator next to the other, and then the services and the ACS mock get a connection string with that port.
+var serviceBusEmulator = builder.Configuration["ServiceBus:Emulator"] ?? "microsoft";
+var serviceBusAmqpPort = builder.Configuration.GetValue("ServiceBus:AmqpPort", 5672);
 var serviceBusHealthPort = builder.Configuration.GetValue("ServiceBus:HealthPort", 5300);
-StartContainer("../asb-emulator", ["compose", "up", "-d"], new() { ["EMULATOR_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString() });
-var serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "servicebus-emulator")
+var serviceBusConfig = Path.Combine(builder.AppHostDirectory, "../asb-emulator/config.json");
+IResourceBuilder<ExecutableResource> serviceBus;
+int serviceBusAdminPort;
+if (serviceBusEmulator == "microsoft")
+{
+    StartContainer("../asb-emulator", ["compose", "up", "-d"], new()
+    {
+        ["EMULATOR_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
+        ["EMULATOR_HOST_AMQP_PORT"] = serviceBusAmqpPort.ToString(),
+    });
+    serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "servicebus-emulator");
+
+    // The Microsoft emulator takes administration client calls on its HTTP port.
+    serviceBusAdminPort = serviceBusHealthPort;
+}
+else if (serviceBusEmulator == "openservicebus")
+{
+    var explorerPort = builder.Configuration.GetValue("ServiceBus:ExplorerPort", 5400);
+    StartContainer("../asb-emulator", ["compose", "-f", "docker-compose.openservicebus.yaml", "up", "-d"], new()
+    {
+        ["OSB_HOST_AMQP_PORT"] = serviceBusAmqpPort.ToString(),
+        ["OSB_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
+        ["OSB_HOST_EXPLORER_PORT"] = explorerPort.ToString(),
+    });
+    serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "openservicebus")
+        .WithUrl("http://localhost:" + explorerPort, "Explorer");
+
+    // OpenServiceBus serves the administration API on the AMQP port.
+    serviceBusAdminPort = serviceBusAmqpPort;
+}
+else
+{
+    throw new InvalidOperationException($"ServiceBus:Emulator must be 'microsoft' or 'openservicebus', not '{serviceBusEmulator}'.");
+}
+
+serviceBus
     .WithHttpEndpoint(port: serviceBusHealthPort, targetPort: serviceBusHealthPort, name: "management", isProxied: false)
     .WithHttpHealthCheck("/health", endpointName: "management")
-    .WithQueueStatusCommand(Path.Combine(builder.AppHostDirectory, "../asb-emulator/config.json"), serviceBusHealthPort);
+    .WithQueueStatusCommand(serviceBusConfig, serviceBusAdminPort)
+    .WithQueueResources(serviceBusConfig, serviceBusAdminPort);
 
-api.WaitFor(serviceBus);
-email.WaitFor(serviceBus);
-sms.WaitFor(serviceBus);
+// The services' and the mocks' settings point to the emulator on 127.0.0.1:5672.
+string? serviceBusConnectionString = serviceBusAmqpPort == 5672
+    ? null
+    : $"Endpoint=sb://127.0.0.1:{serviceBusAmqpPort};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;";
+
+foreach (var service in new[] { api, email, sms })
+{
+    service.WaitFor(serviceBus);
+    if (serviceBusConnectionString is not null)
+    {
+        service.WithEnvironment("WolverineSettings__ServiceBusConnectionString", serviceBusConnectionString);
+    }
+}
 
 // mock: the email service sends to a local ACS mock that checks the request signature, answers by recipient address and puts
 // delivery reports on the emulator's queue. It sends a copy of each email and its outcome to the control panel's Inbox tab. real: the email service uses the connection string from its own settings.
@@ -117,6 +167,11 @@ if (acsMode == "mock")
 {
     var acs = builder.AddAcsMock("mock-acs", builder.Configuration.GetValue("Acs:Port", 5095), controlPanel)
         .WaitFor(serviceBus);
+    if (serviceBusConnectionString is not null)
+    {
+        acs.WithEnvironment("AcsMockSettings__ServiceBusConnectionString", serviceBusConnectionString);
+    }
+
     email.WithAcsMock(acs);
 }
 else if (acsMode != "real")
@@ -161,6 +216,7 @@ if (mocksEnabled)
 // What the settings above started, in the control panel's details in the dashboard.
 controlPanel.WithActiveSettings(new Dictionary<string, string>
 {
+    ["ServiceBus:Emulator"] = serviceBusEmulator,
     ["Auth:Mode"] = authMode,
     ["Acs:Mode"] = acsMode,
     ["LinkMobility:Target"] = linkMobilityTarget.Length > 0 ? linkMobilityTarget : "(stub)",

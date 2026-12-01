@@ -1,10 +1,13 @@
 using System.Text.RegularExpressions;
 
+using Altinn.Notifications.Aspire.Hosting;
 using Altinn.Notifications.Tools.TestHarness.Triggers;
 
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
+
+using Azure.Messaging.ServiceBus.Administration;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -278,6 +281,35 @@ public partial class HostingExtensionsTests
     public void SetQueueStatus_IsEnabledOnlyWhileTheEmulatorIsHealthy(HealthStatus? health, ResourceCommandState expected)
     {
         Assert.Equal(expected, ServiceBusEmulatorBuilderExtensions.IsEnabled(health));
+    }
+
+    [Fact]
+    public void WithQueueResources_AddsAQueueResourceUnderTheEmulatorForEachQueue_WithItsCommands()
+    {
+        var serviceBus = _builder.AddExecutable("servicebus", "docker", ".", "logs", "-f", "openservicebus");
+
+        serviceBus.WithQueueResources(Path.Combine(RepositoryRoot(), "tools", "asb-emulator", "config.json"), 5672);
+
+        var queues = _builder.Resources.OfType<ServiceBusQueueResource>().ToList();
+        Assert.Equal(10, queues.Count);
+        var sms = Assert.Single(queues, q => q.Name == "sms-send");
+        Assert.Equal("altinn.notifications.sms.send", sms.QueueName);
+        Assert.Contains(sms.Annotations.OfType<ResourceRelationshipAnnotation>(), r => r.Resource == serviceBus.Resource && r.Type == "Parent");
+        Assert.Empty(sms.Annotations.OfType<HealthCheckAnnotation>());
+        Assert.Contains(queues, q => q.Name == "wolverine-dead-letter-queue");
+        Assert.Equal(
+            ["set-active", "disable-receive", "disable-send", "disable"],
+            sms.Annotations.OfType<ResourceCommandAnnotation>().Select(c => c.Name));
+    }
+
+    [Theory]
+    [InlineData(true, "ReceiveDisabled", ResourceCommandState.Enabled)]
+    [InlineData(true, null, ResourceCommandState.Enabled)]
+    [InlineData(true, "Active", ResourceCommandState.Disabled)]
+    [InlineData(false, "ReceiveDisabled", ResourceCommandState.Disabled)]
+    public void SetActive_IsEnabledWhileTheEmulatorIsHealthy_AndTheQueueIsNotActive(bool healthy, string? current, ResourceCommandState expected)
+    {
+        Assert.Equal(expected, ServiceBusEmulatorBuilderExtensions.QueueCommandState(healthy, current, EntityStatus.Active));
     }
 
     [Fact]
