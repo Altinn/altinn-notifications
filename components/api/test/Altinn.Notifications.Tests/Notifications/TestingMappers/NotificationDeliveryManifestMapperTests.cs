@@ -300,6 +300,7 @@ public class NotificationDeliveryManifestMapperTests
     [InlineData(ProcessingLifecycle.SMS_Failed_InvalidRecipient, ProcessingLifecycleExt.SMS_Failed_InvalidRecipient)]
     [InlineData(ProcessingLifecycle.SMS_Failed_RecipientReserved, ProcessingLifecycleExt.SMS_Failed_RecipientReserved)]
     [InlineData(ProcessingLifecycle.SMS_Failed_RecipientNotIdentified, ProcessingLifecycleExt.SMS_Failed_RecipientNotIdentified)]
+    [InlineData(ProcessingLifecycle.SMS_SendConditionNotMet, ProcessingLifecycleExt.SMS_SendConditionNotMet)]
     public void MapToNotificationDeliveryManifestExt_WithVariousSmsStatuses_MapsToCorrespondingExtendedEnums(ProcessingLifecycle status, ProcessingLifecycleExt expected)
     {
         // Arrange
@@ -348,6 +349,7 @@ public class NotificationDeliveryManifestMapperTests
     [InlineData(ProcessingLifecycle.Email_Failed_RecipientReserved, ProcessingLifecycleExt.Email_Failed_RecipientReserved)]
     [InlineData(ProcessingLifecycle.Email_Failed_SuppressedRecipient, ProcessingLifecycleExt.Email_Failed_SuppressedRecipient)]
     [InlineData(ProcessingLifecycle.Email_Failed_RecipientNotIdentified, ProcessingLifecycleExt.Email_Failed_RecipientNotIdentified)]
+    [InlineData(ProcessingLifecycle.Email_SendConditionNotMet, ProcessingLifecycleExt.Email_SendConditionNotMet)]
     public void MapToNotificationDeliveryManifestExt_WithVariousEmailStatuses_MapsToCorrespondingExtendedEnums(ProcessingLifecycle status, ProcessingLifecycleExt expected)
     {
         // Arrange
