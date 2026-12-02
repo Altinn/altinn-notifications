@@ -62,7 +62,7 @@ The log line also shows the scenario, e.g. `LinkMobility stub POST / -> 200 (Und
 
 ## Prerequisites
 
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+* [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 
 ## Run with Aspire
 

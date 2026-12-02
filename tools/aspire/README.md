@@ -6,7 +6,7 @@ For step-by-step recipes for common tasks, such as sending a test SMS, testing a
 
 ## Prerequisites
 
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+* [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 * [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later. The app host gets the dashboard and the orchestrator from the CLI, so an older CLI cannot run it. Update with `aspire update --self`.
 * Docker or [Podman](https://podman.io/). The app host uses whichever is running (see [Settings](#settings))
 * A container named `notifications-db` with the database and roles from [Database Setup](../../getting-started.md#3-database-setup-postgresql), or a local PostgreSQL (see [Settings](#settings)). For example (replace `podman` with `docker` if you use Docker):
