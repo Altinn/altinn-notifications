@@ -1,5 +1,5 @@
 meta {
-  name: email - internal condition endpoint (true/false)
+  name: email - internal condition endpoint (false)
   type: http
   seq: 4
 }
@@ -14,7 +14,7 @@ body:json {
   {
     "idempotencyId": "{{random_idempotency_id}}",
     "sendersReference": "{{random_idempotency_id}}",
-    "conditionEndpoint": "{{host}}/notifications/api/v1/tests/sendcondition?conditionMet=true",
+    "conditionEndpoint": "{{host}}{{process.env.TESTDATA_URL_CONDITION_FALSE}}",
     "recipient": {
       "recipientEmail": {
         "emailAddress": "{{process.env.TESTDATA_MY_EMAIL}}",
