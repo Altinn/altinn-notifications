@@ -11,7 +11,7 @@ namespace Altinn.Notifications.Shared.Tests.Extensions;
 public class GracefulShutdownExtensionsTests
 {
     [Fact]
-    public void AddGracefulShutdown_SetsShutdownTimeoutBelowDefaultGracePeriod()
+    public void AddGracefulShutdown_SetsHostShutdownTimeout()
     {
         var services = new ServiceCollection();
 

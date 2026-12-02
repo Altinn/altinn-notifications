@@ -22,6 +22,7 @@ public class ShutdownHealthCheckTests
         var result = await shutdownHealthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
 
         // Assert
+        Assert.Equal(HealthStatus.Healthy, result.Status);
         Assert.Equal("The host has not signaled that application shutdown is starting.", result.Description);
     }
 
