@@ -190,21 +190,6 @@ jobs:
     permissions:
       contents: read
       checks: write
-    services:
-      postgres:
-        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
-        env:
-          POSTGRES_USER: platform_notifications_admin
-          POSTGRES_PASSWORD: Password
-          POSTGRES_DB: notificationsdb
-          POSTGRES_INIT_ARGS: "-c max_connections=100"
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,12 +199,6 @@ jobs:
         with:
           dotnet-version: |
             11.0.x
-      - name: Setup PostgreSQL
-        run: |
-          chmod +x tools/dev-setup/dbsetup.sh
-          ./tools/dev-setup/dbsetup.sh
-      - name: Restart database to enable config changes
-        run: docker restart ${{ job.services.postgres.id }}
       - name: Increase inotify watchers
         run: sudo sysctl -w fs.inotify.max_user_instances=524288
       - name: Run API unit tests
@@ -493,21 +472,6 @@ jobs:
     permissions:
       contents: read
       checks: write
-    services:
-      postgres:
-        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
-        env:
-          POSTGRES_USER: platform_notifications_admin
-          POSTGRES_PASSWORD: Password
-          POSTGRES_DB: notificationsdb
-          POSTGRES_INIT_ARGS: "-c max_connections=100"
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -517,12 +481,6 @@ jobs:
         with:
           dotnet-version: |
             11.0.x
-      - name: Setup PostgreSQL
-        run: |
-          chmod +x tools/dev-setup/dbsetup.sh
-          ./tools/dev-setup/dbsetup.sh
-      - name: Restart database to enable config changes
-        run: docker restart ${{ job.services.postgres.id }}
       - name: Run Tools tests
         run: |
           dotnet test tools/test/Altinn.Notifications.Tools.Tests/Altinn.Notifications.Tools.Tests.csproj \
