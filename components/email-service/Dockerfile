@@ -8,6 +8,7 @@ WORKDIR /app
 COPY Directory.Packages.props ./
 COPY Directory.Build.props ./
 COPY Directory.Build.targets ./
+COPY global.json ./
 
 # Copy csproj and restore as distinct layers
 # Paths mirror the repo structure so cross-component project references resolve correctly
@@ -16,13 +17,13 @@ COPY components/email-service/src/Altinn.Notifications.Email.Core/*.csproj ./com
 COPY components/email-service/src/Altinn.Notifications.Email.Integrations/*.csproj ./components/email-service/src/Altinn.Notifications.Email.Integrations/
 COPY components/shared/src/Altinn.Notifications.Shared/*.csproj ./components/shared/src/Altinn.Notifications.Shared/
 
-RUN dotnet restore ./components/email-service/src/Altinn.Notifications.Email/Altinn.Notifications.Email.csproj
+RUN dotnet restore -p:Configuration=Release ./components/email-service/src/Altinn.Notifications.Email/Altinn.Notifications.Email.csproj
 
 # Copy the remaining source code and build the application
 COPY components/email-service/src ./components/email-service/src
 COPY components/shared/src ./components/shared/src
 
-RUN dotnet publish -c Release -o out \
+RUN dotnet publish --no-restore -c Release -o out \
     ./components/email-service/src/Altinn.Notifications.Email/Altinn.Notifications.Email.csproj
 
 # Use the official .NET runtime image with Alpine Linux as a base image
