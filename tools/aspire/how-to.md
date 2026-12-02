@@ -24,17 +24,16 @@ Run the `aspire` commands from `tools/aspire`. Put your own settings in a git-ig
 ## Start the stack the first time
 
 1. Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), the [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later, and Docker or Podman. `aspire --version` shows the CLI version, and `aspire update --self` updates it.
-2. Create the `notifications-db` container as shown in [Prerequisites](README.md#prerequisites). The API creates the tables when it starts.
-3. Start the app host:
+2. Start the app host. The first time, it creates the Postgres container `notifications-apphost-db` on port 5452, and the API creates the tables:
 
    ```bash
    cd tools/aspire
    aspire run -lp http
    ```
 
-4. Open the dashboard on http://localhost:15193 and wait until `api`, `email` and `sms` are **Running**.
+3. Open the dashboard on http://localhost:15193 and wait until `api`, `email` and `sms` are **Running**.
 
-The `http` profile skips the dashboard's certificate and login token. Without `-lp http` the dashboard is on https://localhost:17193 and needs a trusted development certificate (`aspire certs trust`). If something already uses port 5432 or 5300, see [Use another database, or run next to localtest](#use-another-database-or-run-next-to-localtest).
+The `http` profile skips the dashboard's certificate and login token. Without `-lp http` the dashboard is on https://localhost:17193 and needs a trusted development certificate (`aspire certs trust`). If something already uses port 5452 or 5300, see [Use another database, or run next to localtest](#use-another-database-or-run-next-to-localtest).
 
 ## Run it in the background
 
@@ -161,13 +160,13 @@ Choose **Use cluster** on `api`, `email` or `sms`. The local service stops, and 
 
 ## Use another database, or run next to localtest
 
-Set the container name and ports in `appsettings.Local.json`. For example, a separate database on port 5442, and the emulator's health check on 5301 because localtest uses 5300:
+Set the container name and ports in `appsettings.Local.json`. For example, a second database on port 5453, and the emulator's health check on 5301 because localtest uses 5300:
 
 ```json
 {
   "Postgres": {
-    "ContainerName": "notifications-aspire-db",
-    "Port": 5442
+    "ContainerName": "notifications-apphost-db2",
+    "Port": 5453
   },
   "ServiceBus": {
     "HealthPort": 5301
@@ -175,7 +174,7 @@ Set the container name and ports in `appsettings.Local.json`. For example, a sep
 }
 ```
 
-Create the container as in [Prerequisites](README.md#prerequisites), with the name and host port changed. To use a PostgreSQL that is not in a container, set `Postgres:UseContainer` to `false`. All settings are in [Settings](README.md#settings).
+The app host creates the container and its volume if they are missing. To use a PostgreSQL that is not in a container, set `Postgres:UseContainer` to `false` and `Postgres:Port` to its port. All settings are in [Settings](README.md#settings).
 
 ## Run the stack from another checkout
 
@@ -186,11 +185,11 @@ Each checkout or worktree gets its own generated credentials, and writes its own
 ## Start over
 
 - **New credentials**: `aspire secret delete Parameters:mock-auth-password`, or another of the names `aspire secret list` shows, while the app host is stopped. The next start generates a new one. A Bruno app that reads `.env` needs `.env.v2 aspire` copied again.
-- **An empty database**: remove the container and its volume, create them again as in [Prerequisites](README.md#prerequisites), and start the app host. The API creates the tables again.
+- **An empty database**: stop the app host, remove the container and its volume, and start the app host again. It creates them again, and the API creates the tables. Use `docker` instead of `podman` if you use Docker.
 
   ```bash
-  podman rm -f notifications-db
-  podman volume rm notifications-db-data
+  podman rm -f notifications-apphost-db
+  podman volume rm notifications-apphost-db-data
   ```
 
 - **Empty Phone and Inbox tabs**: **Clear Phone** and **Clear Inbox** on `testharness-controlpanel`.
