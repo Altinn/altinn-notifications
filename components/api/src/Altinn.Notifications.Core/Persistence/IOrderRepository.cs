@@ -275,12 +275,6 @@ public interface IOrderRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Atomically sets the order status to <see cref="OrderProcessingStatus.SendConditionNotMet"/> and
-    /// inserts the corresponding status feed entry within a single database transaction.
-    /// </summary>
-    Task SetOrderSendConditionNotMetAsync(UnitOfWork unitOfWork, NotificationOrder order, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Records a failed processing attempt and its reason, setting the order status to
     /// <see cref="OrderProcessingStatus.Retrying"/> or <see cref="OrderProcessingStatus.RetryExhausted"/>
     /// when no retry attempts remain.

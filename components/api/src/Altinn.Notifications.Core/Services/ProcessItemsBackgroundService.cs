@@ -34,6 +34,11 @@ public class ProcessItemsBackgroundService : BackgroundService
     private readonly ManyItemsLately _manySmsAnytimeNotificationsLately = new();
     private readonly ManyItemsLately _manyPastDueOrdersLately = new();
     private readonly ManyItemsLately _manyRetryOrdersLately = new();
+    private readonly ManyItemsLately _manyEmailDaytimeRetryNotificationsLately = new();
+    private readonly ManyItemsLately _manyEmailAnytimeRetryNotificationsLately = new();
+    private readonly ManyItemsLately _manyComposedEmailRetryNotificationsLately = new();
+    private readonly ManyItemsLately _manySmsDaytimeRetryNotificationsLately = new();
+    private readonly ManyItemsLately _manySmsAnytimeRetryNotificationsLately = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ProcessItemsBackgroundService"/> class.
@@ -155,6 +160,51 @@ public class ProcessItemsBackgroundService : BackgroundService
                     null,
                     i == 0,
                     loopConfig,
+                    ct)),
+            new(
+                config => config.EmailDaytimeRetryNotificationsProcessLoopConfig,
+                (i, loopConfig, ct) => RunProcessItemLoop(
+                    _manyEmailDaytimeRetryNotificationsLately,
+                    token => _emailSendingService.SendRetryNotification(SendingTimePolicy.Daytime, token),
+                    _notificationScheduleService.CanSendEmailNow,
+                    i == 0,
+                    loopConfig,
+                    ct)),
+            new(
+                config => config.EmailAnytimeRetryNotificationsProcessLoopConfig,
+                (i, loopConfig, ct) => RunProcessItemLoop(
+                    _manyEmailAnytimeRetryNotificationsLately,
+                    token => _emailSendingService.SendRetryNotification(SendingTimePolicy.Anytime, token),
+                    null,
+                    i == 0,
+                    loopConfig,
+                    ct)),
+            new(
+                config => config.ComposedEmailRetryNotificationsProcessLoopConfig,
+                (i, loopConfig, ct) => RunProcessItemLoop(
+                    _manyComposedEmailRetryNotificationsLately,
+                    _emailSendingService.SendComposedRetryNotification,
+                    null,
+                    i == 0,
+                    loopConfig,
+                    ct)),
+            new(
+                config => config.SmsDaytimeRetryNotificationsProcessLoopConfig,
+                (i, loopConfig, ct) => RunProcessItemLoop(
+                    _manySmsDaytimeRetryNotificationsLately,
+                    token => _smsSendingService.SendRetryNotification(SendingTimePolicy.Daytime, token),
+                    _notificationScheduleService.CanSendSmsNow,
+                    i == 0,
+                    loopConfig,
+                    ct)),
+            new(
+                config => config.SmsAnytimeRetryNotificationsProcessLoopConfig,
+                (i, loopConfig, ct) => RunProcessItemLoop(
+                    _manySmsAnytimeRetryNotificationsLately,
+                    token => _smsSendingService.SendRetryNotification(SendingTimePolicy.Anytime, token),
+                    null,
+                    i == 0,
+                    loopConfig,
                     ct))
         ];
     }
@@ -177,7 +227,12 @@ public class ProcessItemsBackgroundService : BackgroundService
             (nameof(config.SmsDaytimeNotificationsProcessLoopConfig), config.SmsDaytimeNotificationsProcessLoopConfig.TaskCount),
             (nameof(config.SmsAnytimeNotificationsProcessLoopConfig), config.SmsAnytimeNotificationsProcessLoopConfig.TaskCount),
             (nameof(config.PastDueOrdersProcessLoopConfig), config.PastDueOrdersProcessLoopConfig.TaskCount),
-            (nameof(config.RetryOrdersProcessLoopConfig), config.RetryOrdersProcessLoopConfig.TaskCount)
+            (nameof(config.RetryOrdersProcessLoopConfig), config.RetryOrdersProcessLoopConfig.TaskCount),
+            (nameof(config.EmailDaytimeRetryNotificationsProcessLoopConfig), config.EmailDaytimeRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.EmailAnytimeRetryNotificationsProcessLoopConfig), config.EmailAnytimeRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.ComposedEmailRetryNotificationsProcessLoopConfig), config.ComposedEmailRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.SmsDaytimeRetryNotificationsProcessLoopConfig), config.SmsDaytimeRetryNotificationsProcessLoopConfig.TaskCount),
+            (nameof(config.SmsAnytimeRetryNotificationsProcessLoopConfig), config.SmsAnytimeRetryNotificationsProcessLoopConfig.TaskCount)
         ];
 
         foreach ((string name, int count) in taskCounts)
