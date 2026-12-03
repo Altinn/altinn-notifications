@@ -32,6 +32,7 @@
 
 		<!-- ASP.NET -->
 		<PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+		<PackageVersion Include="AspNetCore.HealthChecks.AzureServiceBus" Version="9.0.0" />
 		<PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
 
 		<!-- FluentValidation -->
@@ -95,6 +96,7 @@
 		<!-- Wolverine -->
 		<PackageVersion Include="WolverineFx" Version="6.64.2" />
 		<PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.64.2" />
+		<PackageVersion Include="WolverineFx.HealthChecks" Version="6.64.2" />
 		<PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.64.2" />
 
 		<!-- xUnit -->
