@@ -1,0 +1,16 @@
+name: Retarget event probe
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "action=${{ github.event.action }}"
+          echo "pr=${{ github.event.pull_request.number }}"
+          echo "base=${{ github.event.pull_request.base.ref }}"
+          echo "head_sha=${{ github.event.pull_request.head.sha }}"
+          echo "changes_base_from=${{ github.event.changes.base.ref.from }}"
