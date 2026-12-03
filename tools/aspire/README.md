@@ -105,6 +105,7 @@ Aspire builds the API, Email and SMS projects in one coordinated build before it
 | `postgres` | Starts the `notifications-db` container and shows its logs | 5432 |
 | `servicebus` | Starts the [Service Bus emulator](#service-bus-emulator) from `tools/asb-emulator` and shows its logs | 5672 |
 | `altinn.notifications.email.send`, `altinn.notifications.sms.send`, ... | One per queue in `tools/asb-emulator/config.json`, under `servicebus`. See [Queues](#queues). | |
+| `servicebus-otel` | Shows the logs of the collector that passes OpenServiceBus's telemetry to the dashboard. Only with `ServiceBus:Emulator` = `openservicebus`. See [OpenServiceBus telemetry](#openservicebus-telemetry). | |
 
 * The services run with `ASPNETCORE_ENVIRONMENT=Development` on fixed ports, so the URLs in `appsettings*.json` keep working.
 * Each service has a **Swagger** link in the URLs column.
@@ -139,10 +140,15 @@ To try OpenServiceBus next to a running Microsoft emulator, move its ports:
 
 ### OpenServiceBus telemetry
 
-OpenServiceBus records its own traces and metrics, and the app host points the container at the dashboard. The 1.12.1 image has no exporter, so nothing arrives from it, and the queue resources show the message counts instead. An image with OTLP export (not released yet, see [mauritsarissen/OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus)) sends them as `servicebus`:
+OpenServiceBus records its own traces and metrics, and the app host points the container at the dashboard. The 1.12.1 image has no exporter, so nothing arrives from it, and the queue resources show the message counts instead. An image with OTLP export (not released yet, see [mauritsarissen/OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus)) sends them as `servicebus`, with the queue in `messaging.destination.name`:
 
-* Traces: `osb.send`, `osb.receive` and `osb.settle` for every message, with the queue in `messaging.destination.name`. Each is a trace of its own: OpenServiceBus does not continue the sender's trace.
+* Traces: `osb.send`, `osb.receive` and `osb.settle` for every message. Each is a trace of its own: OpenServiceBus does not continue the sender's trace.
 * Metrics: `osb.messages.sent`, `.received`, `.dispositioned`, `.deadlettered` and `.expired`, and `osb.queue.depth` per queue, every 5 seconds. A counter shows up once it has counted something.
+
+They go through an OpenTelemetry Collector, `openservicebus-otel` from the same compose file, whose logs are the resource `servicebus-otel`. It splits them by queue ([otel-collector.yaml](../asb-emulator/otel-collector.yaml)):
+
+* Each queue's metrics and traces show on that queue's own Metrics and Traces pages, e.g. `altinn.notifications.sms.send`. Its dead-letter queues count as the queue, with `$DeadLetterQueue` or `$Transfer/$DeadLetterQueue` in the `subqueue` dimension.
+* `servicebus` keeps the metrics for all queues together, with the queue as a dimension. Its traces are only on the queues' pages, and under All resources.
 
 To use a local build of it:
 
@@ -157,9 +163,9 @@ To use a local build of it:
 
 How it reaches the dashboard:
 
-* The container reaches the dashboard as `host.docker.internal`, but it does not trust the development certificate on the dashboard's https OTLP endpoint. So with `openservicebus` the dashboard also takes OTLP over plain HTTP on `localhost:21294` (`ServiceBus:TelemetryPort`), and the app host sets `ASPIRE_ALLOW_UNSECURED_TRANSPORT`, without which Aspire refuses an http endpoint. The dashboard and its other endpoints stay on https.
-* That endpoint needs the dashboard's OTLP API key like the other one. The app host keeps the key for the checkout, in the parameter `dashboard-otlp-api-key` (`aspire secret list`), instead of making a new one on each run. The container's settings then stay the same, so compose does not recreate it and empty its queues on every start.
-* Changing the image or the key recreates the container on the next start.
+* The collector reaches the dashboard as `host.docker.internal`, but it does not trust the development certificate on the dashboard's https OTLP endpoint. So with `openservicebus` the dashboard also takes OTLP over plain HTTP on `localhost:21294` (`ServiceBus:TelemetryPort`), and the app host sets `ASPIRE_ALLOW_UNSECURED_TRANSPORT`, without which Aspire refuses an http endpoint. The dashboard and its other endpoints stay on https.
+* That endpoint needs the dashboard's OTLP API key like the other one. The app host keeps the key for the checkout, in the parameter `dashboard-otlp-api-key` (`aspire secret list`), instead of making a new one on each run. The collector's settings then stay the same, so compose does not recreate it on every start.
+* Changing the image recreates the OpenServiceBus container, and empties its queues, on the next start.
 
 ## Authentication
 
@@ -413,7 +419,7 @@ Use **Rebuild**, not **Restart**, to pick up a change. **Restart** starts the se
 
 Each queue in `tools/asb-emulator/config.json` is a resource under `servicebus`, named after the queue, e.g. `altinn.notifications.sms.send`. It works with both emulators.
 
-Aspire allows only letters, digits and hyphens in resource names, so the queue resources turn that check off to keep the dots. The dashboard shows telemetry on a resource's pages when its `service.name` is the resource name, so telemetry sent with a queue's name as `service.name` shows on that queue's Metrics and Traces pages. OpenServiceBus reports all queues as one `servicebus` service, with the queue in `messaging.destination.name`, so its own telemetry stays under `servicebus`.
+Aspire allows only letters, digits and hyphens in resource names, so the queue resources turn that check off to keep the dots. The dashboard shows telemetry on a resource's pages when its `service.name` is the resource name, so telemetry sent with a queue's name as `service.name` shows on that queue's Metrics and Traces pages. That is how OpenServiceBus's own telemetry gets there, see [OpenServiceBus telemetry](#openservicebus-telemetry).
 
 * **State** shows the queue's status and the messages in it, e.g. `Receive disabled · 12 waiting · 1 dead lettered` (the dashboard turns `ReceiveDisabled · 12 waiting · 1 dead-lettered` into words). Green is `Active`, yellow `ReceiveDisabled` or `SendDisabled`, red `Disabled`, and `Unknown` means the emulator did not answer.
 * The properties show the active, dead-lettered and scheduled message counts. Only OpenServiceBus reports them: the Microsoft emulator answers 0 for every count, also while messages wait.

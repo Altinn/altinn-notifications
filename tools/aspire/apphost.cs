@@ -100,8 +100,8 @@ else if (authMode != "at23")
     throw new InvalidOperationException($"Auth:Mode must be 'mock' or 'at23', not '{authMode}'.");
 }
 
-// microsoft: Microsoft's emulator and its SQL Server, from tools/asb-emulator/docker-compose.yaml. openservicebus: OpenServiceBus, a
-// single container from docker-compose.openservicebus.yaml that reads the same config.json and has an Explorer UI. Both serve /health
+// microsoft: Microsoft's emulator and its SQL Server, from tools/asb-emulator/docker-compose.yaml. openservicebus: OpenServiceBus and
+// a telemetry collector, from docker-compose.openservicebus.yaml; it reads the same config.json and has an Explorer UI. Both serve /health
 // on the HTTP port, which can move if 5300 is taken. The services use AMQP on 5672; ServiceBus:AmqpPort moves it, e.g. to run one
 // emulator next to the other, and then the services and the ACS mock get a connection string with that port.
 var serviceBusEmulator = builder.Configuration["ServiceBus:Emulator"] ?? "microsoft";
@@ -133,10 +133,12 @@ else if (serviceBusEmulator == "openservicebus")
         ["OSB_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
         ["OSB_HOST_EXPLORER_PORT"] = explorerPort.ToString(),
         ["OSB_OTLP_ENDPOINT"] = otlpEndpoint,
-        ["OSB_OTLP_HEADERS"] = "x-otlp-api-key=" + otlpApiKey,
+        ["OSB_OTLP_API_KEY"] = otlpApiKey,
     });
     serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "openservicebus")
         .WithUrl("http://localhost:" + explorerPort, "Explorer");
+    builder.AddExecutable("servicebus-otel", containerRuntime, ".", "logs", "-f", "openservicebus-otel")
+        .WithParentRelationship(serviceBus);
 
     // OpenServiceBus serves the administration API on the AMQP port.
     serviceBusAdminPort = serviceBusAmqpPort;
@@ -304,12 +306,13 @@ void WriteBrunoEnvironment(Dictionary<string, string> variables)
     File.WriteAllLines(Path.Combine(collection, ".env.v2 aspire"), lines);
 }
 
-// OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) to the dashboard over OTLP, from images
-// that have the exporter. The container reaches the dashboard as host.docker.internal, but it does not trust the development
-// certificate on the dashboard's https OTLP endpoint, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on
-// localhost only. Aspire refuses an http endpoint unless unsecured transport is allowed, which this turns on for that reason alone.
-// That endpoint still needs the dashboard's OTLP API key. The key is kept for the checkout instead of made for each run, so the
-// container's settings stay the same and compose does not recreate it, and empty its queues, on every start.
+// OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) over OTLP, from images that have the
+// exporter, to a collector that splits them by queue and passes them on to the dashboard (tools/asb-emulator/otel-collector.yaml).
+// The collector reaches the dashboard as host.docker.internal, but it does not trust the development certificate on the dashboard's
+// https OTLP endpoint, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on localhost only. Aspire refuses
+// an http endpoint unless unsecured transport is allowed, which this turns on for that reason alone. That endpoint still needs the
+// dashboard's OTLP API key. The key is kept for the checkout instead of made for each run, so the collector's settings stay the same
+// and compose does not recreate it on every start.
 (string Endpoint, string ApiKey) AddOpenServiceBusTelemetry()
 {
     const string otlpHttpEndpointUrl = "ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL";

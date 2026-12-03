@@ -17,10 +17,20 @@ services:
       OPENSERVICEBUS_CONFIG: /etc/openservicebus/config.json
       # Like the Microsoft emulator, every start begins with empty queues that are all Active.
       OPENSERVICEBUS__STORAGE__MODE: InMemory
-      # The app host points these at the Aspire dashboard. Images with OTLP export send the broker's traces and metrics there as
-      # servicebus; the 1.12.1 image ignores them. Left empty, nothing is exported.
-      OTEL_EXPORTER_OTLP_ENDPOINT: "${OSB_OTLP_ENDPOINT:-}"
-      OTEL_EXPORTER_OTLP_HEADERS: "${OSB_OTLP_HEADERS:-}"
+      # Images with OTLP export send the broker's traces and metrics as servicebus to the collector below, which passes them on to
+      # the Aspire dashboard. The 1.12.1 image ignores these.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://openservicebus-otel:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_SERVICE_NAME: servicebus
       OTEL_METRIC_EXPORT_INTERVAL: "5000"
+
+  # Splits the broker's telemetry by queue for the dashboard, see otel-collector.yaml. The app host sets the dashboard's OTLP endpoint
+  # and API key.
+  openservicebus-otel:
+    container_name: "openservicebus-otel"
+    image: "otel/opentelemetry-collector-contrib:0.165.0"
+    volumes:
+      - "./otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro"
+    environment:
+      DASHBOARD_OTLP_ENDPOINT: "${OSB_OTLP_ENDPOINT:-}"
+      DASHBOARD_OTLP_API_KEY: "${OSB_OTLP_API_KEY:-}"
