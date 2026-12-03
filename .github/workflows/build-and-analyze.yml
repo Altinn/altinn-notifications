@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: dotnet-analysis-${{ github.ref }}
+  group: dotnet-analysis-${{ github.ref }}${{ github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -690,7 +690,7 @@ jobs:
           echo "| Test: Tools | ${{ needs.test-tools.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| SonarCloud | ${{ needs.sonarcloud.result }} |" >> $GITHUB_STEP_SUMMARY
 
-          if [[ "${{ needs.validate-solutions.result }}" == "skipped" ]]; then
+          if [[ "${{ github.event.action == 'edited' && github.event.changes.base == null }}" == "true" ]]; then
             echo "⏭️ No checks were run (PR edit that did not change the base branch)"
             exit 0
           fi
