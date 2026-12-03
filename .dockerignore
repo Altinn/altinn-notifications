@@ -42,7 +42,6 @@ docs/
 **/appsettings.Local.json
 .editorconfig
 LICENSE
-global.json
 renovate.json
 stylecop.json
 
