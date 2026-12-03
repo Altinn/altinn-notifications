@@ -6,6 +6,8 @@ using Altinn.Notifications.Email.Core.Configuration;
 using Altinn.Notifications.Email.Health;
 using Altinn.Notifications.Email.Integrations.Configuration;
 using Altinn.Notifications.Email.Integrations.Extensions;
+using Altinn.Notifications.Shared.Extensions;
+using Altinn.Notifications.Shared.Health;
 using Altinn.Notifications.Shared.Telemetry;
 
 using Azure.Identity;
@@ -13,11 +15,13 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Azure.Security.KeyVault.Secrets;
 
 using Microsoft.Extensions.FileProviders;
+
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+
 using Swashbuckle.AspNetCore.Filters;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
@@ -107,7 +111,7 @@ async Task ConnectToKeyVaultAndSetApplicationInsights(ConfigurationManager confi
     }
 }
 
-void ConfigureApplicationLogging(ILoggingBuilder logging)
+static void ConfigureApplicationLogging(ILoggingBuilder logging)
 {
     logging.AddOpenTelemetry(builder =>
     {
@@ -156,8 +160,12 @@ void ConfigureServices(IServiceCollection services, ConfigurationManager configu
         {
             options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
         });
-    services.AddHealthChecks().AddCheck<HealthCheck>("notifications_emails_health_check");
+    services.AddHealthChecks()
+        .AddCheck<HealthCheck>("notifications_emails_health_check", tags: [HealthCheckTags.Live])
+        .AddLifecycleHealthChecks();
+    services.AddGracefulShutdown();
     services.AddCoreServices(configuration);
+    services.AddHealthCheckMetricsPublisher();
     services.AddIntegrationServices(configuration);
     services.AddWolverineServices(configuration, appBuilder.Environment);
 }
@@ -207,7 +215,7 @@ void Configure()
 {
     app.UseAuthorization();
     app.MapControllers();
-    app.MapHealthChecks("/health");
+    app.MapNotificationsHealthEndpoints();
 }
 
 void IncludeXmlComments(SwaggerGenOptions swaggerGenOptions)
