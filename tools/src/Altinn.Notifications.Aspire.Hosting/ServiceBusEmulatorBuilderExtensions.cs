@@ -84,7 +84,7 @@ public static class ServiceBusEmulatorBuilderExtensions
         foreach (string queueName in QueueStatusSetter.ReadQueues(File.ReadAllText(emulatorConfigPath)))
         {
             var queue = serviceBus.ApplicationBuilder
-                .AddResource(new ServiceBusQueueResource(ServiceBusQueueResource.ResourceNameFor(queueName), queueName, serviceBus.Resource))
+                .AddResource(new ServiceBusQueueResource(queueName, serviceBus.Resource))
                 .WithInitialState(new CustomResourceSnapshot
                 {
                     ResourceType = "Queue",

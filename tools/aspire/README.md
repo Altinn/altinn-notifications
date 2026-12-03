@@ -104,7 +104,7 @@ Aspire builds the API, Email and SMS projects in one coordinated build before it
 | `testharness-controlpanel` | The [test harness control panel](#test-harness-control-panel). Always started. Calls the [trigger endpoints](#triggers) on a schedule, and the mocks are grouped under it in the dashboard. | 5096 |
 | `postgres` | Starts the `notifications-db` container and shows its logs | 5432 |
 | `servicebus` | Starts the [Service Bus emulator](#service-bus-emulator) from `tools/asb-emulator` and shows its logs | 5672 |
-| `email-send`, `sms-send`, ... | One per queue in `tools/asb-emulator/config.json`, under `servicebus`. See [Queues](#queues). | |
+| `altinn.notifications.email.send`, `altinn.notifications.sms.send`, ... | One per queue in `tools/asb-emulator/config.json`, under `servicebus`. See [Queues](#queues). | |
 
 * The services run with `ASPNETCORE_ENVIRONMENT=Development` on fixed ports, so the URLs in `appsettings*.json` keep working.
 * Each service has a **Swagger** link in the URLs column.
@@ -411,12 +411,14 @@ Use **Rebuild**, not **Restart**, to pick up a change. **Restart** starts the se
 
 ### Queues
 
-Each queue in `tools/asb-emulator/config.json` is a resource under `servicebus`, named after the queue without `altinn.notifications.`, e.g. `sms-send`. It works with both emulators.
+Each queue in `tools/asb-emulator/config.json` is a resource under `servicebus`, named after the queue, e.g. `altinn.notifications.sms.send`. It works with both emulators.
+
+Aspire allows only letters, digits and hyphens in resource names, so the queue resources turn that check off to keep the dots. The dashboard shows telemetry on a resource's pages when its `service.name` is the resource name, so telemetry sent with a queue's name as `service.name` shows on that queue's Metrics and Traces pages. OpenServiceBus reports all queues as one `servicebus` service, with the queue in `messaging.destination.name`, so its own telemetry stays under `servicebus`.
 
 * **State** shows the queue's status and the messages in it, e.g. `Receive disabled · 12 waiting · 1 dead lettered` (the dashboard turns `ReceiveDisabled · 12 waiting · 1 dead-lettered` into words). Green is `Active`, yellow `ReceiveDisabled` or `SendDisabled`, red `Disabled`, and `Unknown` means the emulator did not answer.
 * The properties show the active, dead-lettered and scheduled message counts. Only OpenServiceBus reports them: the Microsoft emulator answers 0 for every count, also while messages wait.
 * The queues are read every 5 seconds once `servicebus` is healthy.
-* The commands **Set Active**, **Disable receive**, **Disable send** and **Disable** set the status. They are enabled while `servicebus` is healthy, except the one for the status the queue already has. From the terminal: `aspire resource sms-send disable-receive`.
+* The commands **Set Active**, **Disable receive**, **Disable send** and **Disable** set the status. They are enabled while `servicebus` is healthy, except the one for the status the queue already has. From the terminal: `aspire resource altinn.notifications.sms.send disable-receive`.
 
 ### Set queue status
 

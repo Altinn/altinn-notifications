@@ -292,7 +292,7 @@ public partial class HostingExtensionsTests
 
         var queues = _builder.Resources.OfType<ServiceBusQueueResource>().ToList();
         Assert.Equal(10, queues.Count);
-        var sms = Assert.Single(queues, q => q.Name == "sms-send");
+        var sms = Assert.Single(queues, q => q.Name == "altinn.notifications.sms.send");
         Assert.Equal("altinn.notifications.sms.send", sms.QueueName);
         Assert.Contains(sms.Annotations.OfType<ResourceRelationshipAnnotation>(), r => r.Resource == serviceBus.Resource && r.Type == "Parent");
         Assert.Empty(sms.Annotations.OfType<HealthCheckAnnotation>());
@@ -300,6 +300,17 @@ public partial class HostingExtensionsTests
         Assert.Equal(
             ["set-active", "disable-receive", "disable-send", "disable"],
             sms.Annotations.OfType<ResourceCommandAnnotation>().Select(c => c.Name));
+    }
+
+    [Fact]
+    public void WithQueueResources_NamesTheResourcesAfterTheQueues_WhichTheAppModelAccepts()
+    {
+        var serviceBus = _builder.AddExecutable("servicebus", "docker", ".", "logs", "-f", "openservicebus");
+
+        serviceBus.WithQueueResources(Path.Combine(RepositoryRoot(), "tools", "asb-emulator", "config.json"), 5672);
+
+        using var app = _builder.Build();
+        Assert.Contains(_builder.Resources, r => r.Name == "altinn.notifications.email.check.send.status");
     }
 
     [Theory]

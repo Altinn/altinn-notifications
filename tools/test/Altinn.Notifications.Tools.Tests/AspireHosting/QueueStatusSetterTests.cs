@@ -131,15 +131,6 @@ public class QueueStatusSetterTests
         Assert.Equal(1L, properties["queue.scheduled"]);
     }
 
-    [Theory]
-    [InlineData("altinn.notifications.sms.send", "sms-send")]
-    [InlineData("altinn.notifications.email.check.send.status", "email-check-send-status")]
-    [InlineData("wolverine-dead-letter-queue", "wolverine-dead-letter-queue")]
-    public void ResourceNameFor_LeavesOutTheCommonPrefix_AndUsesHyphens(string queue, string expected)
-    {
-        Assert.Equal(expected, ServiceBusQueueResource.ResourceNameFor(queue));
-    }
-
     [Fact]
     public void ReadQueues_ListsTheQueuesInTheEmulatorsConfig()
     {
