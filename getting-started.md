@@ -110,7 +110,7 @@ You can run individual services from the command line.
 
 Requires the [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later and Podman or Docker.
 
-The app host in `tools/aspire` starts the Postgres container `notifications-db` and the Service Bus emulator (via `tools/asb-emulator`) in Podman or Docker if they are not already running, then starts the API, Email and SMS services. Logs, traces and metrics from all three services show up in the Aspire dashboard.
+The app host in `tools/aspire` creates or starts the Postgres container `notifications-apphost-db` (on port 5452, with the database and roles) and the Service Bus emulator (via `tools/asb-emulator`) in Podman or Docker, then starts the API, Email and SMS services. Logs, traces and metrics from all three services show up in the Aspire dashboard.
 
 ```bash
 cd tools/aspire
@@ -119,7 +119,7 @@ aspire run
 
 Stopping Aspire stops the services, but the containers keep running.
 
-The `notifications-db` container must already exist with the database and roles from [Database Setup](#3-database-setup-postgresql).
+You do not need the [Database Setup](#3-database-setup-postgresql) above for Aspire, unless you set `Postgres:UseContainer` to `false` to use your own PostgreSQL.
 
 See the [Aspire how-to](tools/aspire/how-to.md) for common tasks, and [tools/aspire/README.md](tools/aspire/README.md) for the dashboard actions (running tests, restart alerts, switching a service to the cluster) and troubleshooting.
 

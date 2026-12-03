@@ -8,6 +8,7 @@ using System.Diagnostics;
 using Aspire.Hosting.Dotnet;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -38,16 +39,26 @@ builder.Configuration
 var containerRuntime = new[] { builder.Configuration["ContainerRuntime"], builder.Configuration["ASPIRE_CONTAINER_RUNTIME"] }
     .FirstOrDefault(runtime => !string.IsNullOrEmpty(runtime)) ?? DetectContainerRuntime();
 
+// The API's connection strings point to 5432. Another port lets the app host use its own database next to an existing one.
+var postgresPort = builder.Configuration.GetValue("Postgres:Port", 5452);
 if (builder.Configuration.GetValue("Postgres:UseContainer", true))
 {
-    var postgresContainer = builder.Configuration["Postgres:ContainerName"] ?? "notifications-db";
-    StartContainer(".", ["start", postgresContainer]);
-    var postgres = builder.AddExecutable("postgres", containerRuntime, ".", "logs", "-f", postgresContainer);
+    var postgresContainer = builder.Configuration["Postgres:ContainerName"] ?? "notifications-apphost-db";
+    string? postgresWarning = StartPostgres(postgresContainer, postgresPort);
+    var postgres = builder.AddExecutable("postgres", containerRuntime, ".", "logs", "-f", postgresContainer)
+        .WithHealthCheck(AddPostgresHealthCheck(postgresContainer));
+    if (postgresWarning is not null)
+    {
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(postgres.Resource, (e, _) =>
+        {
+            e.Services.GetRequiredService<ResourceLoggerService>().GetLogger(e.Resource).LogWarning("{Warning}", postgresWarning);
+            return Task.CompletedTask;
+        });
+    }
+
     api.WaitFor(postgres);
 }
 
-// The API's connection strings point to 5432. Another port lets the app host use its own database next to an existing one.
-var postgresPort = builder.Configuration.GetValue("Postgres:Port", 5432);
 if (postgresPort != 5432)
 {
     string connectionString = "Host=localhost;Port=" + postgresPort + ";Username={0};Password={{0}};Database=notificationsdb";
@@ -268,6 +279,79 @@ void StartContainer(string workingDirectory, string[] runtimeArgs, Dictionary<st
             throw new InvalidOperationException($"{containerRuntime} {string.Join(' ', runtimeArgs)} failed. Check that {containerRuntime} is running, or set ContainerRuntime.");
         }
     }
+}
+
+// Creates the container and its volume from notifications-db/compose.yaml if the container is missing, or else starts it. Returns a
+// warning if the container listens on all interfaces, as one made by hand from the old README example does.
+string? StartPostgres(string container, int port)
+{
+    if (RunContainerRuntime("container", "inspect", container).ExitCode != 0)
+    {
+        // Compose tracks containers by project, so the project is named after the container to give each name its own container and volume.
+        var startInfo = new ProcessStartInfo(containerRuntime, ["compose", "-p", container.ToLowerInvariant().Replace('.', '-'), "up", "-d"])
+        {
+            WorkingDirectory = Path.Combine(builder.AppHostDirectory, "notifications-db"),
+        };
+        startInfo.Environment["POSTGRES_CONTAINER_NAME"] = container;
+        startInfo.Environment["POSTGRES_PORT"] = port.ToString();
+
+        var (exitCode, output) = RunProcess(startInfo);
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"{containerRuntime} compose could not create {container} on port {port}:{Environment.NewLine}{output}");
+        }
+
+        return null;
+    }
+
+    StartContainer(".", ["start", container]);
+
+    // A container made by hand, or before Postgres:Port was changed, can listen on another port.
+    string[] bindings = RunContainerRuntime("port", container, "5432/tcp").Output
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (!bindings.Any(binding => binding.EndsWith(":" + port)))
+    {
+        throw new InvalidOperationException(
+            $"{container} listens on {(bindings.Length > 0 ? string.Join(", ", bindings) : "no host port")}, not on {port}. Set Postgres:Port to its port, "
+            + $"or remove it with `{containerRuntime} rm -f {container}` so the app host creates it again on {port}. A volume named {container}-data is used again.");
+    }
+
+    return bindings.Any(binding => binding.StartsWith("0.0.0.0:") || binding.StartsWith("[::]:"))
+        ? $"{container} listens on all network interfaces ({string.Join(", ", bindings)}), and its superuser has a well-known password. "
+            + $"Remove it with `{containerRuntime} rm -f {container}` so the app host creates it again on 127.0.0.1. A volume named {container}-data is used again."
+        : null;
+}
+
+// Healthy once Postgres takes TCP connections, which it does only after its first-start initialisation, and the role the API
+// connects as exists. The role is created here rather than by an init script, so it is also added to a container made by hand.
+string AddPostgresHealthCheck(string container)
+{
+    const string CreateRole = "DO $$ BEGIN CREATE ROLE platform_notifications WITH LOGIN PASSWORD 'Password'; EXCEPTION WHEN duplicate_object THEN NULL; END $$;";
+
+    bool roleExists = false;
+    builder.Services.AddHealthChecks().AddCheck("postgres-ready", () =>
+    {
+        var (exitCode, output) = roleExists
+            ? RunContainerRuntime("exec", container, "pg_isready", "-h", "localhost", "-U", "platform_notifications_admin", "-d", "notificationsdb")
+            : RunContainerRuntime("exec", container, "psql", "-h", "localhost", "-U", "platform_notifications_admin", "-d", "notificationsdb", "-v", "ON_ERROR_STOP=1", "-c", CreateRole);
+        roleExists |= exitCode == 0;
+        return exitCode == 0 ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy(output.Trim());
+    });
+
+    return "postgres-ready";
+}
+
+(int ExitCode, string Output) RunContainerRuntime(params string[] runtimeArgs) => RunProcess(new ProcessStartInfo(containerRuntime, runtimeArgs));
+
+static (int ExitCode, string Output) RunProcess(ProcessStartInfo startInfo)
+{
+    startInfo.RedirectStandardOutput = true;
+    startInfo.RedirectStandardError = true;
+    using var process = Process.Start(startInfo)!;
+    var error = process.StandardError.ReadToEndAsync();
+    string output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    return (process.ExitCode, output + error.Result);
 }
 
 // docker first, like Aspire.

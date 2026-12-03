@@ -9,18 +9,8 @@ For step-by-step recipes for common tasks, such as sending a test SMS, testing a
 * [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 * [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later. The app host gets the dashboard and the orchestrator from the CLI, so an older CLI cannot run it. Update with `aspire update --self`.
 * Docker or [Podman](https://podman.io/). The app host uses whichever is running (see [Settings](#settings))
-* A container named `notifications-db` with the database and roles from [Database Setup](../../getting-started.md#3-database-setup-postgresql), or a local PostgreSQL (see [Settings](#settings)). For example (replace `podman` with `docker` if you use Docker):
 
-  ```bash
-  podman run -d --name notifications-db -p 127.0.0.1:5432:5432 \
-    -e POSTGRES_USER=platform_notifications_admin \
-    -e POSTGRES_PASSWORD=Password \
-    -e POSTGRES_DB=notificationsdb \
-    -v notifications-db-data:/var/lib/postgresql \
-    docker.io/library/postgres:18-alpine
-
-  podman exec notifications-db psql -U platform_notifications_admin -d notificationsdb -c "CREATE ROLE platform_notifications WITH LOGIN PASSWORD 'Password';"
-  ```
+The app host creates its own Postgres container, `notifications-apphost-db` on `127.0.0.1:5452`, the first time it starts. See [Database](#database).
 
 * `kubectl`, logged in to a cluster, only if you want to use [Use cluster](#use-cluster--use-local).
 
@@ -46,9 +36,9 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 | Setting | Default | Description |
 | :--- | :--- | :--- |
 | `ContainerRuntime` | (none) | `docker` or `podman`, used to start the containers and tail their logs. Without it, `ASPIRE_CONTAINER_RUNTIME` is used if set, or else the first of `docker` and `podman` that is running |
-| `Postgres:UseContainer` | `true` | `false` uses a local PostgreSQL instead of starting a container |
-| `Postgres:ContainerName` | `notifications-db` | The Postgres container to start |
-| `Postgres:Port` | `5432` | Points the API at another port, e.g. to keep a separate database next to the one you use for development |
+| `Postgres:UseContainer` | `true` | `false` uses a PostgreSQL that you run yourself instead of the container. Set `Postgres:Port` to its port too, usually `5432`, and create the database and roles as in [Database Setup](../../getting-started.md#3-database-setup-postgresql) |
+| `Postgres:ContainerName` | `notifications-apphost-db` | The Postgres container to start. It is created, with a volume named `<name>-data`, if it is missing. See [Database](#database) |
+| `Postgres:Port` | `5452` | The container's host port, which the API connects to. Not 5432, so it runs next to a database you use for development |
 | `ServiceBus:HealthPort` | `5300` | Host port for the emulator's health endpoint. Change it if 5300 is taken, e.g. by Altinn localtest. The services only use 5672. |
 | `Auth:Mode` | `mock` | `mock` or `at23`, see [Authentication](#authentication) |
 | `Auth:Port` | `5094` | Port of the `mock-auth` resource |
@@ -69,13 +59,13 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 | `LinkMobility:Interactive` | `false` | `true` holds every SMS send in the [control panel](#test-harness-control-panel). Needs `TestHarness:Intercept`. |
 | `LinkMobility:DeliveryReportDelaySeconds` | `2` | Delay between an accepted SMS and its delivery report |
 
-For example, a separate database on 5442 and localtest running:
+For example, a second database on 5453 and localtest running:
 
 ```json
 {
   "Postgres": {
-    "ContainerName": "notifications-aspire-db",
-    "Port": 5442
+    "ContainerName": "notifications-apphost-db2",
+    "Port": 5453
   },
   "ServiceBus": {
     "HealthPort": 5301
@@ -97,13 +87,23 @@ Aspire builds the API, Email and SMS projects in one coordinated build before it
 | `mock-acs` | The [ACS mock](../src/Altinn.Notifications.Tools.AcsMock/README.md) that `email` sends to instead of Azure Communication Services. Not started when `Acs:Mode` is `real`. | 5095 |
 | `wiremock-platform` | The [platform mocks](#platform-mocks) for Profile, Register, Authorization, Dialogporten, Maskinporten and condition endpoints. Not started when `Mocks:Enabled` is `false`. | 5131, 5121, 5151, 5171, 5199, 5197 |
 | `testharness-controlpanel` | The [test harness control panel](#test-harness-control-panel). Always started. Calls the [trigger endpoints](#triggers) on a schedule, and the mocks are grouped under it in the dashboard. | 5096 |
-| `postgres` | Starts the `notifications-db` container and shows its logs | 5432 |
+| `postgres` | Creates or starts the `notifications-apphost-db` container and shows its logs. Healthy once Postgres takes connections. See [Database](#database). | 5452 |
 | `servicebus` | Starts the Service Bus emulator from `tools/asb-emulator` and shows its logs | 5672 |
 
 * The services run with `ASPNETCORE_ENVIRONMENT=Development` on fixed ports, so the URLs in `appsettings*.json` keep working.
 * Each service has a **Swagger** link in the URLs column.
-* The services wait until `postgres` is running and the emulator reports healthy.
-* The containers live in Podman or Docker, not in Aspire. Stopping Aspire stops the services, but `notifications-db` and the emulator keep running.
+* The services wait until `postgres` and the emulator are healthy.
+* The containers live in Podman or Docker, not in Aspire. Stopping Aspire stops the services, but `notifications-apphost-db` and the emulator keep running.
+
+### Database
+
+If the container in `Postgres:ContainerName` is missing, the app host creates it and its volume from [`notifications-db/compose.yaml`](notifications-db/compose.yaml) with `compose -p <container name> up -d`. It listens on `127.0.0.1` only, on `Postgres:Port`. The database `notificationsdb` and the superuser `platform_notifications_admin` come with the container, and the app host creates the role `platform_notifications` once Postgres takes connections. The API creates the tables when it starts, as in the cluster. Both roles have the password `Password`.
+
+The data is in the volume `<container name>-data`, so it survives an Aspire restart and a removed container. To start over with an empty database, see [Start over](how-to.md#start-over).
+
+If the container exists, the app host only starts it, so a container you created yourself keeps working. It must publish `Postgres:Port`: if it publishes another port, the app host stops with a message, and if it listens on all network interfaces, as one made from an earlier version of this README does, `postgres` logs a warning. Remove it with `docker rm -f <name>` (or `podman`) to have it created again. A volume named `<name>-data`, as in that README, is used again. To keep using a `notifications-db` container on 5432 as it is, set `Postgres:ContainerName` to `notifications-db` and `Postgres:Port` to `5432`.
+
+The container comes from a compose file rather than Aspire's Postgres integration (`AddPostgres` with a persistent lifetime), so it works like the Service Bus emulator here and Profile's app host: it is an ordinary container that outlives Aspire, it can be created by hand from the same file, and a container you made yourself keeps working.
 
 ## Authentication
 
@@ -388,5 +388,6 @@ Both come up as ready-made alternatives to the mocks here. Neither is used, for 
 ## Troubleshooting
 
 * **`MSB4166: Child node exited prematurely` when a service starts**: an MSBuild worker crashed. Restart the service.
-* **`no container with name or ID "notifications-db"`**: create the container as shown in [Prerequisites](#prerequisites).
+* **`notifications-apphost-db listens on ..., not on 5452`**: the container was created with another port. Set `Postgres:Port` to that port, or remove the container so the app host creates it again. See [Database](#database).
+* **`postgres` stays Unhealthy**: its health check runs `psql` in the container, and the dashboard shows the error in the resource's details. A container made by hand needs the database `notificationsdb` and the superuser `platform_notifications_admin`.
 * **Services start before the emulator is ready**: they wait for `servicebus` to be healthy. If it never becomes healthy, check its log and that nothing else is using ports 5672 or 5300.
