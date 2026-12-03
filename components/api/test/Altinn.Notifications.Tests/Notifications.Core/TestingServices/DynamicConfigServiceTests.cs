@@ -261,6 +261,11 @@ public class DynamicConfigServiceTests
         config.SmsDaytimeNotificationsProcessLoopConfig,
         config.SmsAnytimeNotificationsProcessLoopConfig,
         config.PastDueOrdersProcessLoopConfig,
-        config.RetryOrdersProcessLoopConfig
+        config.RetryOrdersProcessLoopConfig,
+        config.EmailDaytimeRetryNotificationsProcessLoopConfig,
+        config.EmailAnytimeRetryNotificationsProcessLoopConfig,
+        config.ComposedEmailRetryNotificationsProcessLoopConfig,
+        config.SmsDaytimeRetryNotificationsProcessLoopConfig,
+        config.SmsAnytimeRetryNotificationsProcessLoopConfig
     ];
 }

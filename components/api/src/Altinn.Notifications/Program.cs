@@ -19,6 +19,8 @@ using Altinn.Notifications.Integrations.Telemetry;
 using Altinn.Notifications.Middleware;
 using Altinn.Notifications.Persistence.Configuration;
 using Altinn.Notifications.Persistence.Extensions;
+using Altinn.Notifications.Shared.Extensions;
+using Altinn.Notifications.Shared.Health;
 using Altinn.Notifications.Shared.Telemetry;
 using Altinn.Notifications.Swagger;
 using Altinn.Notifications.Telemetry;
@@ -119,7 +121,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapHealthChecks("/health");
+app.MapNotificationsHealthEndpoints();
 
 app.UseOrgExtractor();
 
@@ -213,7 +215,13 @@ void ConfigureServices(IServiceCollection services, IConfiguration config)
     });
     services.AddControllersWithViews();
 
-    services.AddHealthChecks().AddCheck<HealthCheck>("notifications_health_check");
+    services.AddHealthChecks()
+        .AddCheck<HealthCheck>("notifications_health_check", tags: [HealthCheckTags.Live])
+        .AddLifecycleHealthChecks();
+
+    services.AddGracefulShutdown();
+    services.AddHealthCheckMetricsPublisher();
+    services.AddPostgresHealthChecks();
 
     services.AddSingleton(config);
 
