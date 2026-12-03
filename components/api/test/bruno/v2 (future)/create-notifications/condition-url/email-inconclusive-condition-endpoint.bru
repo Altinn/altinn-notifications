@@ -14,7 +14,7 @@ body:json {
   {
     "idempotencyId": "{{random_idempotency_id}}",
     "sendersReference": "{{random_idempotency_id}}",
-    "conditionEndpoint": "{{host}}/notifications/api/v1/tests/sendcondition/does-not-exist",
+    "conditionEndpoint": "{{process.env.TESTDATA_URL_CONDITION_CORRUPT}}",
     "recipient": {
       "recipientEmail": {
         "emailAddress": "{{process.env.TESTDATA_MY_EMAIL}}",
@@ -30,7 +30,7 @@ body:json {
 }
 
 docs {
-  Email order whose condition endpoint returns 404, so the condition check is inconclusive.
+  Email order whose condition endpoint (TESTDATA_URL_CONDITION_CORRUPT) returns 404, so the condition check is inconclusive.
   
   Expected: the email notification is set to Retrying on the first attempt, is claimed again by the retry loop after RetryNotificationsDBDelaySeconds,
   and is sent if the endpoint fails again (the condition is then treated as met).

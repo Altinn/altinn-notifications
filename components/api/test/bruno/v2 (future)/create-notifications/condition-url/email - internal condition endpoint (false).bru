@@ -14,7 +14,7 @@ body:json {
   {
     "idempotencyId": "{{random_idempotency_id}}",
     "sendersReference": "{{random_idempotency_id}}",
-    "conditionEndpoint": "{{host}}{{process.env.TESTDATA_URL_CONDITION_FALSE}}",
+    "conditionEndpoint": "{{process.env.TESTDATA_URL_CONDITION_FALSE}}",
     "recipient": {
       "recipientEmail": {
         "emailAddress": "{{process.env.TESTDATA_MY_EMAIL}}",
@@ -32,7 +32,7 @@ body:json {
 docs {
   Email order whose send condition is evaluated per notification at send time against the internal test endpoint.
   
-  Change `conditionMet=true` to `conditionMet=false` in the body to test both cases:
+  Change `TESTDATA_URL_CONDITION_TRUE` to `TESTDATA_URL_CONDITION_FALSE` in the body to test both cases:
   - true: the email is sent
   - false: the email notification gets the result SendConditionNotMet and nothing is sent
   
