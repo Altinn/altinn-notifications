@@ -690,6 +690,11 @@ jobs:
           echo "| Test: Tools | ${{ needs.test-tools.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| SonarCloud | ${{ needs.sonarcloud.result }} |" >> $GITHUB_STEP_SUMMARY
 
+          if [[ "${{ needs.validate-solutions.result }}" == "skipped" ]]; then
+            echo "⏭️ No checks were run (PR edit that did not change the base branch)"
+            exit 0
+          fi
+
           if [[ "${{ needs.validate-solutions.result }}" == "failure" ]]; then
             echo "❌ Solution validation failed"
             exit 1
