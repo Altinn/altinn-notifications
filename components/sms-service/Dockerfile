@@ -8,6 +8,7 @@ WORKDIR /app
 COPY Directory.Packages.props ./
 COPY Directory.Build.props ./
 COPY Directory.Build.targets ./
+COPY global.json ./
 
 # Copy csproj and restore as distinct layers
 # Paths mirror the repo structure so cross-component project references resolve correctly
@@ -16,13 +17,13 @@ COPY components/sms-service/src/Altinn.Notifications.Sms.Core/*.csproj ./compone
 COPY components/sms-service/src/Altinn.Notifications.Sms.Integrations/*.csproj ./components/sms-service/src/Altinn.Notifications.Sms.Integrations/
 COPY components/shared/src/Altinn.Notifications.Shared/*.csproj ./components/shared/src/Altinn.Notifications.Shared/
 
-RUN dotnet restore ./components/sms-service/src/Altinn.Notifications.Sms/Altinn.Notifications.Sms.csproj
+RUN dotnet restore -p:Configuration=Release ./components/sms-service/src/Altinn.Notifications.Sms/Altinn.Notifications.Sms.csproj
 
 # Copy the remaining source code and build the application
 COPY components/sms-service/src ./components/sms-service/src
 COPY components/shared/src ./components/shared/src
 
-RUN dotnet publish -c Release -o out \
+RUN dotnet publish --no-restore -c Release -o out \
     ./components/sms-service/src/Altinn.Notifications.Sms/Altinn.Notifications.Sms.csproj
 
 # Use the official .NET runtime image with Alpine Linux as a base image
