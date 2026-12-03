@@ -17,7 +17,7 @@ For step-by-step recipes for common tasks, such as sending a test SMS, testing a
     -e POSTGRES_PASSWORD=Password \
     -e POSTGRES_DB=notificationsdb \
     -v notifications-db-data:/var/lib/postgresql \
-    docker.io/library/postgres:18-alpine
+    docker.io/library/postgres:17-alpine
 
   podman exec notifications-db psql -U platform_notifications_admin -d notificationsdb -c "CREATE ROLE platform_notifications WITH LOGIN PASSWORD 'Password';"
   ```
