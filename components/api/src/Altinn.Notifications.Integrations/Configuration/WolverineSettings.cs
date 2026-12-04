@@ -9,6 +9,11 @@ namespace Altinn.Notifications.Integrations.Configuration;
 public class WolverineSettings : WolverineSettingsBase
 {
     /// <summary>
+    /// Enables dynamic distribution of API listener counts across active pods.
+    /// </summary>
+    public bool EnableDynamicListenerCount { get; set; } = true;
+
+    /// <summary>
     /// ASB queue name for publishing email send commands.
     /// Produced by this API and consumed by the email service.
     /// </summary>
@@ -38,9 +43,9 @@ public class WolverineSettings : WolverineSettingsBase
     public QueueRetryPolicy EmailDeliveryReportQueuePolicy { get; set; } = new();
 
     /// <summary>
-    /// Number of concurrent listeners for the email delivery report queue per pod.
+    /// Target listener count for the email delivery report queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
-    public int EmailDeliveryReportListenerCount { get; set; } = 10;
+    public int EmailDeliveryReportListenerCount { get; set; } = 30;
 
     /// <summary>
     /// ASB queue name for receiving SMS delivery reports.
@@ -54,9 +59,9 @@ public class WolverineSettings : WolverineSettingsBase
     public QueueRetryPolicy SmsDeliveryReportQueuePolicy { get; set; } = new();
 
     /// <summary>
-    /// Number of concurrent listeners for the SMS delivery report queue per pod.
+    /// Target listener count for the SMS delivery report queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
-    public int SmsDeliveryReportListenerCount { get; set; } = 10;
+    public int SmsDeliveryReportListenerCount { get; set; } = 30;
 
     /// <summary>
     /// ASB queue name for receiving email send results.
@@ -70,9 +75,9 @@ public class WolverineSettings : WolverineSettingsBase
     public QueueRetryPolicy EmailSendResultQueuePolicy { get; set; } = new();
 
     /// <summary>
-    /// Number of concurrent listeners for the email send result queue per pod.
+    /// Target listener count for the email send result queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
-    public int EmailSendResultListenerCount { get; set; } = 10;
+    public int EmailSendResultListenerCount { get; set; } = 30;
 
     /// <summary>
     /// ASB queue name for receiving SMS send results.
@@ -86,9 +91,9 @@ public class WolverineSettings : WolverineSettingsBase
     public QueueRetryPolicy SmsSendResultQueuePolicy { get; set; } = new();
 
     /// <summary>
-    /// Number of concurrent listeners for the SMS send result queue per pod.
+    /// Target listener count for the SMS send result queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
-    public int SmsSendResultListenerCount { get; set; } = 10;
+    public int SmsSendResultListenerCount { get; set; } = 30;
 
     /// <summary>
     /// ASB queue name for receiving email service rate limit notifications.
@@ -102,7 +107,7 @@ public class WolverineSettings : WolverineSettingsBase
     public QueueRetryPolicy EmailServiceRateLimitQueuePolicy { get; set; } = new();
 
     /// <summary>
-    /// Number of concurrent listeners for the email service rate limit queue per pod.
+    /// Target listener count for the email service rate limit queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
     public int EmailServiceRateLimitListenerCount { get; set; } = 1;
 
@@ -120,7 +125,7 @@ public class WolverineSettings : WolverineSettingsBase
     /// <summary>
     /// Number of concurrent listeners for the past-due orders queue per pod.
     /// </summary>
-    public int PastDueOrdersListenerCount { get; set; } = 10;
+    public int PastDueOrdersListenerCount { get; set; } = 30;
 
     /// <summary>
     /// Delay in milliseconds before the single scheduled retry for inconclusive send conditions

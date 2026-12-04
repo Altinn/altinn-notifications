@@ -15,4 +15,12 @@ public interface IDynamicConfigService
         NotificationConfig staticConfig,
         TimeSpan refreshInterval,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Refreshes dynamic configuration and returns per-pod listener counts based on static fallback values.
+    /// </summary>
+    Task<WolverineListenerCounts> GetListenerCountsAsync(
+        WolverineListenerCounts staticCounts,
+        TimeSpan refreshInterval,
+        CancellationToken cancellationToken);
 }

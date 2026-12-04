@@ -105,19 +105,19 @@ public class WolverineSettingsTests
 
         Assert.NotNull(settings.EmailDeliveryReportQueuePolicy);
         Assert.Equal(string.Empty, settings.EmailDeliveryReportQueueName);
-        Assert.Equal(10, settings.EmailDeliveryReportListenerCount);
+        Assert.Equal(30, settings.EmailDeliveryReportListenerCount);
 
         Assert.NotNull(settings.SmsDeliveryReportQueuePolicy);
         Assert.Equal(string.Empty, settings.SmsDeliveryReportQueueName);
-        Assert.Equal(10, settings.SmsDeliveryReportListenerCount);
+        Assert.Equal(30, settings.SmsDeliveryReportListenerCount);
 
         Assert.NotNull(settings.EmailSendResultQueuePolicy);
         Assert.Equal(string.Empty, settings.EmailSendResultQueueName);
-        Assert.Equal(10, settings.EmailSendResultListenerCount);
+        Assert.Equal(30, settings.EmailSendResultListenerCount);
 
         Assert.NotNull(settings.SmsSendResultQueuePolicy);
         Assert.Equal(string.Empty, settings.SmsSendResultQueueName);
-        Assert.Equal(10, settings.SmsSendResultListenerCount);
+        Assert.Equal(30, settings.SmsSendResultListenerCount);
 
         Assert.NotNull(settings.EmailServiceRateLimitQueuePolicy);
         Assert.Equal(string.Empty, settings.EmailServiceRateLimitQueueName);
@@ -125,7 +125,7 @@ public class WolverineSettingsTests
 
         Assert.NotNull(settings.PastDueOrdersQueuePolicy);
         Assert.Equal(string.Empty, settings.PastDueOrdersQueueName);
-        Assert.Equal(10, settings.PastDueOrdersListenerCount);
+        Assert.Equal(30, settings.PastDueOrdersListenerCount);
         Assert.Equal(60_000, settings.PastDueOrdersRetryDelayMs);
     }
 }
