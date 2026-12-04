@@ -36,6 +36,7 @@ public static class WolverineServiceCollectionExtensions
         IConfigurationSection wolverineSection = configuration.GetSection(nameof(WolverineSettings));
         WolverineSettings wolverineSettings =
             wolverineSection.Get<WolverineSettings>() ?? throw new ArgumentNullException(nameof(configuration), "Required WolverineSettings is missing from application configuration");
+        bool dynamicListeners = wolverineSettings.EnableDynamicListenerCount && configuration.GetValue("PostgreSQLSettings:EnableDBConnection", true);
 
         services
             .AddSingleton(wolverineSettings)
@@ -59,11 +60,11 @@ public static class WolverineServiceCollectionExtensions
             opts.Policies.AllListeners(x => x.ProcessInline());
 
             // Listeners
-            AddEmailSendResultListener(wolverineSettings, opts);
-            AddSmsSendResultListener(wolverineSettings, opts);
-            AddSmsDeliveryReportListener(wolverineSettings, opts);
-            AddEmailDeliveryReportListener(wolverineSettings, opts);
-            AddEmailServiceRateLimitListener(wolverineSettings, opts);
+            AddEmailSendResultListener(wolverineSettings, opts, dynamicListeners);
+            AddSmsSendResultListener(wolverineSettings, opts, dynamicListeners);
+            AddSmsDeliveryReportListener(wolverineSettings, opts, dynamicListeners);
+            AddEmailDeliveryReportListener(wolverineSettings, opts, dynamicListeners);
+            AddEmailServiceRateLimitListener(wolverineSettings, opts, dynamicListeners);
 
             // Publishers
             AddSendSmsPublisher(services, wolverineSettings, opts);
@@ -71,6 +72,11 @@ public static class WolverineServiceCollectionExtensions
             AddSendComposedEmailPublisher(services, wolverineSettings, opts);
             services.AddSingleton<IWolverinePublisher, WolverinePublisher>();
         });
+
+        if (dynamicListeners)
+        {
+            services.AddHostedService<WolverineListenerConfigurationService>();
+        }
     }
 
     /// <summary>
@@ -78,12 +84,12 @@ public static class WolverineServiceCollectionExtensions
     /// enabling the API to consume <see cref="EmailSendResultCommand"/> messages
     /// published by the email service.
     /// </summary>
-    private static void AddEmailSendResultListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions)
+    private static void AddEmailSendResultListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions, bool dynamicListeners)
     {
-        if (wolverineSettings.EmailSendResultListenerCount <= 0)
+        if (wolverineSettings.EmailSendResultListenerCount < 0 || (!dynamicListeners && wolverineSettings.EmailSendResultListenerCount == 0))
         {
             throw new InvalidOperationException(
-                $"{nameof(WolverineSettings.EmailSendResultListenerCount)} must be greater than 0.");
+                $"{nameof(WolverineSettings.EmailSendResultListenerCount)} must be non-negative with dynamic listeners enabled and positive otherwise.");
         }
 
         if (string.IsNullOrWhiteSpace(wolverineSettings.EmailSendResultQueueName))
@@ -93,7 +99,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailSendResultQueueName)
-                        .ListenerCount(wolverineSettings.EmailSendResultListenerCount);
+                        .ListenerCount(Math.Max(1, wolverineSettings.EmailSendResultListenerCount));
 
         wolverineOptions.Policies.Add(new EmailSendResultHandlerPolicy(wolverineSettings));
     }
@@ -103,12 +109,12 @@ public static class WolverineServiceCollectionExtensions
     /// enabling the API to consume <see cref="SmsSendResultCommand"/> messages
     /// published by the SMS service.
     /// </summary>
-    private static void AddSmsSendResultListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions)
+    private static void AddSmsSendResultListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions, bool dynamicListeners)
     {
-        if (wolverineSettings.SmsSendResultListenerCount <= 0)
+        if (wolverineSettings.SmsSendResultListenerCount < 0 || (!dynamicListeners && wolverineSettings.SmsSendResultListenerCount == 0))
         {
             throw new InvalidOperationException(
-                $"{nameof(WolverineSettings.SmsSendResultListenerCount)} must be greater than 0.");
+                $"{nameof(WolverineSettings.SmsSendResultListenerCount)} must be non-negative with dynamic listeners enabled and positive otherwise.");
         }
 
         if (string.IsNullOrWhiteSpace(wolverineSettings.SmsSendResultQueueName))
@@ -118,7 +124,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.SmsSendResultQueueName)
-                        .ListenerCount(wolverineSettings.SmsSendResultListenerCount);
+                        .ListenerCount(Math.Max(1, wolverineSettings.SmsSendResultListenerCount));
 
         wolverineOptions.Policies.Add(new SmsSendResultHandlerPolicy(wolverineSettings));
     }
@@ -127,12 +133,12 @@ public static class WolverineServiceCollectionExtensions
     /// Registers the Wolverine listener for the Azure Service Bus email delivery report queue.
     /// Uses <see cref="EventGridEnvelopeMapper"/> to interop with Event Grid message format.
     /// </summary>
-    private static void AddEmailDeliveryReportListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions)
+    private static void AddEmailDeliveryReportListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions, bool dynamicListeners)
     {
-        if (wolverineSettings.EmailDeliveryReportListenerCount <= 0)
+        if (wolverineSettings.EmailDeliveryReportListenerCount < 0 || (!dynamicListeners && wolverineSettings.EmailDeliveryReportListenerCount == 0))
         {
             throw new InvalidOperationException(
-                $"{nameof(WolverineSettings.EmailDeliveryReportListenerCount)} must be greater than 0.");
+                $"{nameof(WolverineSettings.EmailDeliveryReportListenerCount)} must be non-negative with dynamic listeners enabled and positive otherwise.");
         }
 
         if (string.IsNullOrWhiteSpace(wolverineSettings.EmailDeliveryReportQueueName))
@@ -143,7 +149,7 @@ public static class WolverineServiceCollectionExtensions
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailDeliveryReportQueueName)
                         .InteropWith(new EventGridEnvelopeMapper())
-                        .ListenerCount(wolverineSettings.EmailDeliveryReportListenerCount);
+                        .ListenerCount(Math.Max(1, wolverineSettings.EmailDeliveryReportListenerCount));
 
         wolverineOptions.Policies.Add(new EmailDeliveryReportHandlerPolicy(wolverineSettings));
     }
@@ -151,12 +157,12 @@ public static class WolverineServiceCollectionExtensions
     /// <summary>
     /// Registers the Wolverine listener for the Azure Service Bus SMS delivery report queue.
     /// </summary>
-    private static void AddSmsDeliveryReportListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions)
+    private static void AddSmsDeliveryReportListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions, bool dynamicListeners)
     {
-        if (wolverineSettings.SmsDeliveryReportListenerCount <= 0)
+        if (wolverineSettings.SmsDeliveryReportListenerCount < 0 || (!dynamicListeners && wolverineSettings.SmsDeliveryReportListenerCount == 0))
         {
             throw new InvalidOperationException(
-                $"{nameof(WolverineSettings.SmsDeliveryReportListenerCount)} must be greater than 0.");
+                $"{nameof(WolverineSettings.SmsDeliveryReportListenerCount)} must be non-negative with dynamic listeners enabled and positive otherwise.");
         }
 
         if (string.IsNullOrWhiteSpace(wolverineSettings.SmsDeliveryReportQueueName))
@@ -166,7 +172,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.SmsDeliveryReportQueueName)
-                        .ListenerCount(wolverineSettings.SmsDeliveryReportListenerCount);
+                        .ListenerCount(Math.Max(1, wolverineSettings.SmsDeliveryReportListenerCount));
 
         wolverineOptions.Policies.Add(new SmsDeliveryReportHandlerPolicy(wolverineSettings));
     }
@@ -175,12 +181,12 @@ public static class WolverineServiceCollectionExtensions
     /// Registers the Wolverine listener for the Azure Service Bus service update queue.
     /// Published by the email service when Azure Communication Services returns HTTP 429.
     /// </summary>
-    private static void AddEmailServiceRateLimitListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions)
+    private static void AddEmailServiceRateLimitListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions, bool dynamicListeners)
     {
-        if (wolverineSettings.EmailServiceRateLimitListenerCount <= 0)
+        if (wolverineSettings.EmailServiceRateLimitListenerCount < 0 || (!dynamicListeners && wolverineSettings.EmailServiceRateLimitListenerCount == 0))
         {
             throw new InvalidOperationException(
-                $"{nameof(WolverineSettings.EmailServiceRateLimitListenerCount)} must be greater than 0.");
+                $"{nameof(WolverineSettings.EmailServiceRateLimitListenerCount)} must be non-negative with dynamic listeners enabled and positive otherwise.");
         }
 
         if (string.IsNullOrWhiteSpace(wolverineSettings.EmailServiceRateLimitQueueName))
@@ -190,7 +196,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailServiceRateLimitQueueName)
-                        .ListenerCount(wolverineSettings.EmailServiceRateLimitListenerCount);
+                        .ListenerCount(Math.Max(1, wolverineSettings.EmailServiceRateLimitListenerCount));
 
         wolverineOptions.Policies.Add(new EmailServiceRateLimitHandlerPolicy(wolverineSettings));
     }
