@@ -5,7 +5,9 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.Publishing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -98,17 +100,73 @@ else if (authMode != "at23")
     throw new InvalidOperationException($"Auth:Mode must be 'mock' or 'at23', not '{authMode}'.");
 }
 
-// The services only use AMQP on 5672. The emulator's HTTP port is just for the health check, so it can move if 5300 is taken.
+// microsoft: Microsoft's emulator and its SQL Server, from tools/asb-emulator/docker-compose.yaml. openservicebus: OpenServiceBus and
+// a telemetry collector, from docker-compose.openservicebus.yaml; it reads the same config.json and has an Explorer UI. Both serve /health
+// on the HTTP port, which can move if 5300 is taken. The services use AMQP on 5672; ServiceBus:AmqpPort moves it, e.g. to run one
+// emulator next to the other, and then the services and the ACS mock get a connection string with that port.
+var serviceBusEmulator = builder.Configuration["ServiceBus:Emulator"] ?? "microsoft";
+var serviceBusAmqpPort = builder.Configuration.GetValue("ServiceBus:AmqpPort", 5672);
 var serviceBusHealthPort = builder.Configuration.GetValue("ServiceBus:HealthPort", 5300);
-StartContainer("../asb-emulator", ["compose", "up", "-d"], new() { ["EMULATOR_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString() });
-var serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "servicebus-emulator")
+var serviceBusConfig = Path.Combine(builder.AppHostDirectory, "../asb-emulator/config.json");
+IResourceBuilder<ExecutableResource> serviceBus;
+int serviceBusAdminPort;
+if (serviceBusEmulator == "microsoft")
+{
+    StartContainer("../asb-emulator", ["compose", "up", "-d"], new()
+    {
+        ["EMULATOR_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
+        ["EMULATOR_HOST_AMQP_PORT"] = serviceBusAmqpPort.ToString(),
+    });
+    serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "servicebus-emulator");
+
+    // The Microsoft emulator takes administration client calls on its HTTP port.
+    serviceBusAdminPort = serviceBusHealthPort;
+}
+else if (serviceBusEmulator == "openservicebus")
+{
+    var explorerPort = builder.Configuration.GetValue("ServiceBus:ExplorerPort", 5400);
+    var (otlpEndpoint, otlpApiKey) = AddOpenServiceBusTelemetry();
+    StartContainer("../asb-emulator", ["compose", "-f", "docker-compose.openservicebus.yaml", "up", "-d"], new()
+    {
+        ["OSB_IMAGE"] = builder.Configuration["ServiceBus:OpenServiceBusImage"] ?? "mauritsarissen/openservicebus:1.12.1",
+        ["OSB_HOST_AMQP_PORT"] = serviceBusAmqpPort.ToString(),
+        ["OSB_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
+        ["OSB_HOST_EXPLORER_PORT"] = explorerPort.ToString(),
+        ["OSB_OTLP_ENDPOINT"] = otlpEndpoint,
+        ["OSB_OTLP_API_KEY"] = otlpApiKey,
+    });
+    serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "openservicebus")
+        .WithUrl("http://localhost:" + explorerPort, "Explorer");
+    builder.AddExecutable("servicebus-otel", containerRuntime, ".", "logs", "-f", "openservicebus-otel")
+        .WithParentRelationship(serviceBus);
+
+    // OpenServiceBus serves the administration API on the AMQP port.
+    serviceBusAdminPort = serviceBusAmqpPort;
+}
+else
+{
+    throw new InvalidOperationException($"ServiceBus:Emulator must be 'microsoft' or 'openservicebus', not '{serviceBusEmulator}'.");
+}
+
+serviceBus
     .WithHttpEndpoint(port: serviceBusHealthPort, targetPort: serviceBusHealthPort, name: "management", isProxied: false)
     .WithHttpHealthCheck("/health", endpointName: "management")
-    .WithQueueStatusCommand(Path.Combine(builder.AppHostDirectory, "../asb-emulator/config.json"), serviceBusHealthPort);
+    .WithQueueStatusCommand(serviceBusConfig, serviceBusAdminPort)
+    .WithQueueResources(serviceBusConfig, serviceBusAdminPort);
 
-api.WaitFor(serviceBus);
-email.WaitFor(serviceBus);
-sms.WaitFor(serviceBus);
+// The services' and the mocks' settings point to the emulator on 127.0.0.1:5672.
+string? serviceBusConnectionString = serviceBusAmqpPort == 5672
+    ? null
+    : $"Endpoint=sb://127.0.0.1:{serviceBusAmqpPort};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;";
+
+foreach (var service in new[] { api, email, sms })
+{
+    service.WaitFor(serviceBus);
+    if (serviceBusConnectionString is not null)
+    {
+        service.WithEnvironment("WolverineSettings__ServiceBusConnectionString", serviceBusConnectionString);
+    }
+}
 
 // mock: the email service sends to a local ACS mock that checks the request signature, answers by recipient address and puts
 // delivery reports on the emulator's queue. It sends a copy of each email and its outcome to the control panel's Inbox tab. real: the email service uses the connection string from its own settings.
@@ -117,6 +175,11 @@ if (acsMode == "mock")
 {
     var acs = builder.AddAcsMock("mock-acs", builder.Configuration.GetValue("Acs:Port", 5095), controlPanel)
         .WaitFor(serviceBus);
+    if (serviceBusConnectionString is not null)
+    {
+        acs.WithEnvironment("AcsMockSettings__ServiceBusConnectionString", serviceBusConnectionString);
+    }
+
     email.WithAcsMock(acs);
 }
 else if (acsMode != "real")
@@ -161,6 +224,7 @@ if (mocksEnabled)
 // What the settings above started, in the control panel's details in the dashboard.
 controlPanel.WithActiveSettings(new Dictionary<string, string>
 {
+    ["ServiceBus:Emulator"] = serviceBusEmulator,
     ["Auth:Mode"] = authMode,
     ["Acs:Mode"] = acsMode,
     ["LinkMobility:Target"] = linkMobilityTarget.Length > 0 ? linkMobilityTarget : "(stub)",
@@ -240,6 +304,32 @@ void WriteBrunoEnvironment(Dictionary<string, string> variables)
 
     lines.AddRange(remaining.Select(variable => variable.Key + "=" + variable.Value));
     File.WriteAllLines(Path.Combine(collection, ".env.v2 aspire"), lines);
+}
+
+// OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) over OTLP, from images that have the
+// exporter, to a collector that splits them by queue and passes them on to the dashboard (tools/asb-emulator/otel-collector.yaml).
+// The collector reaches the dashboard as host.docker.internal, but it does not trust the development certificate on the dashboard's
+// https OTLP endpoint, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on localhost only. Aspire refuses
+// an http endpoint unless unsecured transport is allowed, which this turns on for that reason alone. That endpoint still needs the
+// dashboard's OTLP API key. The key is kept for the checkout instead of made for each run, so the collector's settings stay the same
+// and compose does not recreate it on every start.
+(string Endpoint, string ApiKey) AddOpenServiceBusTelemetry()
+{
+    const string otlpHttpEndpointUrl = "ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL";
+    builder.Configuration[otlpHttpEndpointUrl] ??= "http://localhost:" + builder.Configuration.GetValue("ServiceBus:TelemetryPort", 21294);
+    if (builder.Configuration[otlpHttpEndpointUrl]!.StartsWith("http:", StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Configuration["ASPIRE_ALLOW_UNSECURED_TRANSPORT"] = "true";
+    }
+
+    string endpoint = new UriBuilder(builder.Configuration[otlpHttpEndpointUrl]!) { Host = "host.docker.internal" }.Uri.ToString().TrimEnd('/');
+
+    const string apiKeyName = "dashboard-otlp-api-key";
+    string apiKey = builder.Configuration["Parameters:" + apiKeyName] ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+    builder.AddParameter(apiKeyName, new KnownParameterDefault(apiKey), secret: true, persist: true);
+    builder.Configuration["AppHost:OtlpApiKey"] = apiKey;
+
+    return (endpoint, apiKey);
 }
 
 void StartContainer(string workingDirectory, string[] runtimeArgs, Dictionary<string, string>? environment = null)
@@ -493,4 +583,21 @@ async Task ShowTestResultAsync(ResourceNotificationService notifications, IResou
 
         await notifications.PublishUpdateAsync(tests, s => s with { State = result });
     }
+}
+
+/// <summary>
+/// A default for a persisted parameter whose value the app host needs while it builds the app model, before generated parameters
+/// have a value. Aspire saves it in the app host's secrets on the first run, and later runs read it from there.
+/// </summary>
+/// <param name="value">The value to use and save.</param>
+internal sealed class KnownParameterDefault(string value) : ParameterDefault
+{
+    /// <inheritdoc/>
+    public override string GetDefaultValue() => value;
+
+    /// <summary>
+    /// Writes a generated default, so a manifest never holds the value.
+    /// </summary>
+    /// <param name="context">The manifest being written.</param>
+    public override void WriteToManifest(ManifestPublishingContext context) => new GenerateParameterDefault { Special = false }.WriteToManifest(context);
 }
