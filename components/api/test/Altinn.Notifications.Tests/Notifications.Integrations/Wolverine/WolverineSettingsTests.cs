@@ -44,12 +44,6 @@ public class WolverineSettingsTests
                 ["WolverineSettings:EmailServiceRateLimitListenerCount"] = "2",
                 ["WolverineSettings:EmailServiceRateLimitQueuePolicy:CooldownDelaysMs:0"] = "500",
                 ["WolverineSettings:EmailServiceRateLimitQueuePolicy:ScheduleDelaysMs:0"] = "30000",
-
-                ["WolverineSettings:PastDueOrdersQueueName"] = "altinn.notifications.orders.pastdue",
-                ["WolverineSettings:PastDueOrdersListenerCount"] = "7",
-                ["WolverineSettings:PastDueOrdersRetryDelayMs"] = "30000",
-                ["WolverineSettings:PastDueOrdersQueuePolicy:CooldownDelaysMs:0"] = "1000",
-                ["WolverineSettings:PastDueOrdersQueuePolicy:ScheduleDelaysMs:0"] = "60000",
             })
             .Build();
 
@@ -84,12 +78,6 @@ public class WolverineSettingsTests
         Assert.Equal(2, settings.EmailServiceRateLimitListenerCount);
         Assert.Contains(TimeSpan.FromMilliseconds(500), settings.EmailServiceRateLimitQueuePolicy.GetCooldownDelays());
         Assert.Contains(TimeSpan.FromMilliseconds(30000), settings.EmailServiceRateLimitQueuePolicy.GetScheduleDelays());
-
-        Assert.Equal("altinn.notifications.orders.pastdue", settings.PastDueOrdersQueueName);
-        Assert.Equal(7, settings.PastDueOrdersListenerCount);
-        Assert.Equal(30000, settings.PastDueOrdersRetryDelayMs);
-        Assert.Contains(TimeSpan.FromMilliseconds(1000), settings.PastDueOrdersQueuePolicy.GetCooldownDelays());
-        Assert.Contains(TimeSpan.FromMilliseconds(60000), settings.PastDueOrdersQueuePolicy.GetScheduleDelays());
     }
 
     [Fact]
@@ -122,10 +110,5 @@ public class WolverineSettingsTests
         Assert.NotNull(settings.EmailServiceRateLimitQueuePolicy);
         Assert.Equal(string.Empty, settings.EmailServiceRateLimitQueueName);
         Assert.Equal(1, settings.EmailServiceRateLimitListenerCount);
-
-        Assert.NotNull(settings.PastDueOrdersQueuePolicy);
-        Assert.Equal(string.Empty, settings.PastDueOrdersQueueName);
-        Assert.Equal(30, settings.PastDueOrdersListenerCount);
-        Assert.Equal(60_000, settings.PastDueOrdersRetryDelayMs);
     }
 }

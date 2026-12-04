@@ -110,26 +110,4 @@ public class WolverineSettings : WolverineSettingsBase
     /// Target listener count for the email service rate limit queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
     public int EmailServiceRateLimitListenerCount { get; set; } = 1;
-
-    /// <summary>
-    /// ASB queue name for past-due order processing commands.
-    /// Both produced and consumed by this API (internal queue).
-    /// </summary>
-    public string PastDueOrdersQueueName { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Retry policy for the past-due orders queue.
-    /// </summary>
-    public QueueRetryPolicy PastDueOrdersQueuePolicy { get; set; } = new();
-
-    /// <summary>
-    /// Number of concurrent listeners for the past-due orders queue per pod.
-    /// </summary>
-    public int PastDueOrdersListenerCount { get; set; } = 30;
-
-    /// <summary>
-    /// Delay in milliseconds before the single scheduled retry for inconclusive send conditions
-    /// and platform dependency failures.
-    /// </summary>
-    public int PastDueOrdersRetryDelayMs { get; set; } = 60_000;
 }
