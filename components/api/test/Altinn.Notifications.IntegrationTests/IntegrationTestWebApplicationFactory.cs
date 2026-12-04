@@ -7,6 +7,7 @@ using Altinn.Notifications.Configuration;
 using Altinn.Notifications.Core.Integrations;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Extensions;
+using Altinn.Notifications.Integrations.Wolverine;
 using Altinn.Notifications.Models.Email;
 using Altinn.Notifications.Models.Orders;
 using Altinn.Notifications.Models.Sms;
@@ -100,6 +101,7 @@ public class IntegrationTestWebApplicationFactory<TStartup> : WebApplicationFact
         {
             var wolverineServices = services
                 .Where(s =>
+                    s.ImplementationType == typeof(WolverineListenerConfigurationService) ||
                     s.ServiceType.Assembly.GetName().Name?.StartsWith("Wolverine") == true ||
                     s.ImplementationType?.Assembly.GetName().Name?.StartsWith("Wolverine") == true ||
                     s.ImplementationFactory?.Method.DeclaringType?.Assembly.GetName().Name?.StartsWith("Wolverine") == true)
