@@ -107,6 +107,7 @@ public sealed class WolverineListenerConfigurationService(
             bool wasDisabled = _disabled.Contains(uri);
             _appliedCounts.TryAdd(uri, agent.Endpoint.ListenerCount);
             int previousCount = _appliedCounts[uri];
+            logger.LogError("Wolverine listener debug: {Queue}, p:{PreviousCount}, d:{DesiredCount}.", queueName, previousCount, desiredCount);
             agent.Endpoint.ListenerCount = desiredCount;
             if (wasDisabled)
             {
