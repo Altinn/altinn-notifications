@@ -299,6 +299,8 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
         // Arrange
         HashSet<string> persistedLabels = await PostgreUtil.GetEnumLabels("emailnotificationresulttype");
         Guid orderId = await CreateEmailAndSmsOrderAsync();
+
+        // Test comment
         var expectedLogged = new Dictionary<Guid, LoggedEntry>();
         var expectedSkipped = new List<string>();
 
