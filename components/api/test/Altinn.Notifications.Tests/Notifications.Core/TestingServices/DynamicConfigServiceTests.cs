@@ -48,6 +48,37 @@ public class DynamicConfigServiceTests
         Assert.Collection(podIds, first => Assert.NotEqual(Guid.Empty, first), second => Assert.Equal(podIds[0], second));
     }
 
+    [Fact]
+    public async Task GetDynamicConfig_AppliesOverridesForEveryProcessLoop()
+    {
+        string[] sections =
+        [
+            nameof(NotificationConfig.EmailDaytimeNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.EmailAnytimeNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.ComposedEmailNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.SmsDaytimeNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.SmsAnytimeNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.PastDueOrdersProcessLoopConfig),
+            nameof(NotificationConfig.RetryOrdersProcessLoopConfig),
+            nameof(NotificationConfig.EmailDaytimeRetryNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.EmailAnytimeRetryNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.ComposedEmailRetryNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.SmsDaytimeRetryNotificationsProcessLoopConfig),
+            nameof(NotificationConfig.SmsAnytimeRetryNotificationsProcessLoopConfig)
+        ];
+        var overrides = sections.ToDictionary(section => $"NotificationConfig:{section}:TaskCount", _ => "0");
+        var repository = new Mock<IDynamicConfigRepository>(MockBehavior.Strict);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        repository.Setup(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), token)).ReturnsAsync(2);
+        repository.Setup(r => r.GetConfig(token)).ReturnsAsync(overrides);
+        var service = new DynamicConfigService(repository.Object, NullLogger<DynamicConfigService>.Instance);
+
+        var (config, _) = await service.GetDynamicConfig(new NotificationConfig(), TimeSpan.FromMinutes(1), token);
+
+        Assert.Equal(sections.Length, GetLoops(config).Length);
+        Assert.All(GetLoops(config), loop => Assert.Equal(0, loop.TaskCount));
+    }
+
     [Theory]
     [InlineData("-1")]
     [InlineData("not-a-number")]
@@ -143,6 +174,7 @@ public class DynamicConfigServiceTests
         if (podCountFails)
         {
             repository.Setup(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), cancellationToken)).ThrowsAsync(new InvalidOperationException());
+            repository.Setup(r => r.GetConfig(cancellationToken)).ThrowsAsync(new InvalidOperationException());
         }
         else
         {
@@ -211,7 +243,7 @@ public class DynamicConfigServiceTests
     }
 
     [Fact]
-    public async Task GetDynamicConfig_WhenPodCountReadFails_UsesLastOverridesAndPodCount()
+    public async Task GetDynamicConfig_WhenPodCountReadFails_RefreshesOverridesWithLastPodCount()
     {
         var staticConfig = new NotificationConfig();
         staticConfig.RetryOrdersProcessLoopConfig.TaskCount = 9;
@@ -220,18 +252,17 @@ public class DynamicConfigServiceTests
         repository.SetupSequence(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), cancellationToken))
             .ReturnsAsync(3)
             .ThrowsAsync(new InvalidOperationException());
-        repository.Setup(r => r.GetConfig(cancellationToken)).ReturnsAsync(new Dictionary<string, string>
-        {
-            ["NotificationConfig:RetryOrdersProcessLoopConfig:TaskCount"] = "1"
-        });
+        repository.SetupSequence(r => r.GetConfig(cancellationToken))
+            .ReturnsAsync(new Dictionary<string, string> { ["NotificationConfig:RetryOrdersProcessLoopConfig:TaskCount"] = "1" })
+            .ReturnsAsync(new Dictionary<string, string> { ["NotificationConfig:RetryOrdersProcessLoopConfig:TaskCount"] = "8" });
         var service = new DynamicConfigService(repository.Object, NullLogger<DynamicConfigService>.Instance);
 
         await service.GetDynamicConfig(staticConfig, TimeSpan.FromMinutes(1), cancellationToken);
-        var (fallback, podCount) = await service.GetDynamicConfig(staticConfig, TimeSpan.FromMinutes(1), cancellationToken);
+        var (refreshed, podCount) = await service.GetDynamicConfig(staticConfig, TimeSpan.FromMinutes(1), cancellationToken);
 
         Assert.Equal(3, podCount);
-        Assert.Equal(3, fallback.RetryOrdersProcessLoopConfig.TaskCount);
-        repository.Verify(r => r.GetConfig(cancellationToken), Times.Once);
+        Assert.Equal(8, refreshed.RetryOrdersProcessLoopConfig.TaskCount);
+        repository.Verify(r => r.GetConfig(cancellationToken), Times.Exactly(2));
     }
 
     [Fact]
@@ -251,6 +282,119 @@ public class DynamicConfigServiceTests
         Assert.Equal(4, first.RetryOrdersProcessLoopConfig.TaskCount);
         Assert.Equal(2, second.RetryOrdersProcessLoopConfig.TaskCount);
         Assert.Equal(2, staticConfig.RetryOrdersProcessLoopConfig.TaskCount);
+    }
+
+    [Fact]
+    public async Task GetListenerCounts_UsesValidatedOverridesAndRetainsThemAcrossFailures()
+    {
+        var staticCounts = new WolverineListenerCounts(10, 10, 10, 10, 1);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var repository = new Mock<IDynamicConfigRepository>(MockBehavior.Strict);
+        repository.SetupSequence(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), token))
+            .ThrowsAsync(new InvalidOperationException())
+            .ReturnsAsync(3)
+            .ReturnsAsync(2)
+            .ThrowsAsync(new InvalidOperationException())
+            .ReturnsAsync(2)
+            .ReturnsAsync(2);
+        repository.SetupSequence(r => r.GetConfig(token))
+            .ThrowsAsync(new InvalidOperationException())
+            .ReturnsAsync(new Dictionary<string, string>
+            {
+                ["wolverinesettings:emailsendresultlistenercount"] = "0",
+                ["WolverineSettings:SmsSendResultListenerCount"] = "7",
+                ["WolverineSettings:EmailDeliveryReportListenerCount"] = "1",
+                ["WolverineSettings:SmsDeliveryReportListenerCount"] = "invalid",
+                ["WolverineSettings:EmailServiceRateLimitListenerCount"] = "-1"
+            })
+            .ThrowsAsync(new InvalidOperationException())
+            .ReturnsAsync(new Dictionary<string, string> { ["WolverineSettings:SmsSendResultListenerCount"] = "12" })
+            .ReturnsAsync(new Dictionary<string, string> { ["WolverineSettings:SmsSendResultListenerCount"] = "invalid" })
+            .ThrowsAsync(new InvalidOperationException());
+        var service = new DynamicConfigService(repository.Object, NullLogger<DynamicConfigService>.Instance);
+
+        var initial = await service.GetListenerCountsAsync(staticCounts, TimeSpan.FromMinutes(1), token);
+        var overridden = await service.GetListenerCountsAsync(staticCounts, TimeSpan.FromMinutes(1), token);
+        var cached = await service.GetListenerCountsAsync(staticCounts, TimeSpan.FromMinutes(1), token);
+        var updated = await service.GetListenerCountsAsync(staticCounts, TimeSpan.FromMinutes(1), token);
+        var invalid = await service.GetListenerCountsAsync(staticCounts, TimeSpan.FromMinutes(1), token);
+        var cachedInvalid = await service.GetListenerCountsAsync(staticCounts, TimeSpan.FromMinutes(1), token);
+
+        Assert.Equal(new WolverineListenerCounts(5, 5, 5, 5, 1), initial);
+        Assert.Equal(new WolverineListenerCounts(0, 2, 1, 3, 1), overridden);
+        Assert.Equal(new WolverineListenerCounts(0, 3, 1, 5, 1), cached);
+        Assert.Equal(new WolverineListenerCounts(5, 6, 5, 5, 1), updated);
+        Assert.Equal(new WolverineListenerCounts(5, 5, 5, 5, 1), invalid);
+        Assert.Equal(invalid, cachedInvalid);
+    }
+
+    [Fact]
+    public async Task GetListenerCounts_UsesOverridesRefreshedByTaskConfiguration()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var repository = new Mock<IDynamicConfigRepository>(MockBehavior.Strict);
+        repository.Setup(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), token)).ReturnsAsync(2);
+        repository.SetupSequence(r => r.GetConfig(token))
+            .ReturnsAsync(new Dictionary<string, string> { ["WolverineSettings:SmsSendResultListenerCount"] = "8" })
+            .ThrowsAsync(new InvalidOperationException());
+        var service = new DynamicConfigService(repository.Object, NullLogger<DynamicConfigService>.Instance);
+
+        await service.GetDynamicConfig(new NotificationConfig(), TimeSpan.FromMinutes(1), token);
+        var counts = await service.GetListenerCountsAsync(new WolverineListenerCounts(10, 10, 10, 10, 1), TimeSpan.FromMinutes(1), token);
+
+        Assert.Equal(4, counts.SmsSendResultListenerCount);
+    }
+
+    [Fact]
+    public async Task GetListenerCounts_ConcurrentRefreshesUseOnePodIdAndDoNotOverlap()
+    {
+        var repository = new Mock<IDynamicConfigRepository>(MockBehavior.Strict);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var podIds = new List<Guid>();
+        repository.Setup(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, TimeSpan, CancellationToken>((id, _, _) => podIds.Add(id))
+            .ReturnsAsync(2);
+        repository.SetupSequence(r => r.GetConfig(It.IsAny<CancellationToken>()))
+            .Returns(() => WaitForFirstRead())
+            .ReturnsAsync(new Dictionary<string, string> { ["WolverineSettings:SmsSendResultListenerCount"] = "8" });
+        var service = new DynamicConfigService(repository.Object, NullLogger<DynamicConfigService>.Instance);
+
+        Task<WolverineListenerCounts> first = service.GetListenerCountsAsync(new WolverineListenerCounts(10, 10, 10, 10, 1), TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Task<(NotificationConfig Config, int PodCount)> second = service.GetDynamicConfig(new NotificationConfig(), TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        Guid podId = Assert.Single(podIds);
+        Assert.False(second.IsCompleted);
+        release.SetResult();
+        var snapshot = await first;
+        await second;
+
+        Assert.Equal(2, snapshot.SmsSendResultListenerCount);
+        Assert.Equal(2, podIds.Count);
+        Assert.Equal(podId, podIds[1]);
+
+        async Task<IReadOnlyDictionary<string, string>> WaitForFirstRead()
+        {
+            entered.SetResult();
+            await release.Task;
+            return new Dictionary<string, string> { ["WolverineSettings:SmsSendResultListenerCount"] = "4" };
+        }
+    }
+
+    [Fact]
+    public async Task GetListenerCounts_WhenCancelled_PropagatesCancellation()
+    {
+        var repository = new Mock<IDynamicConfigRepository>(MockBehavior.Strict);
+        using var cancellation = new CancellationTokenSource();
+        repository.Setup(r => r.GetPodCount(It.IsAny<Guid>(), It.IsAny<TimeSpan>(), cancellation.Token))
+            .Returns(() =>
+            {
+                cancellation.Cancel();
+                return Task.FromCanceled<int>(cancellation.Token);
+            });
+        var service = new DynamicConfigService(repository.Object, NullLogger<DynamicConfigService>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetListenerCountsAsync(new WolverineListenerCounts(10, 10, 10, 10, 1), TimeSpan.FromMinutes(1), cancellation.Token));
     }
 
     private static ProcessLoopConfig[] GetLoops(NotificationConfig config) =>
