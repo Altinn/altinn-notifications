@@ -16,6 +16,8 @@ on:
 
 jobs:
   add_component_labels:
+    # Skip fork PRs: their GITHUB_TOKEN is read-only, so labeling would fail with 403
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
