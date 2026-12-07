@@ -52,9 +52,9 @@ public sealed class WolverineListenerConfigurationService(
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (stoppingToken.IsCancellationRequested)
         {
-            logger.LogDebug("Wolverine listener configuration service is stopping.");
+            logger.LogDebug(ex, "Wolverine listener configuration service is stopping.");
         }
     }
 

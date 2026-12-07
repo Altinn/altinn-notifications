@@ -363,7 +363,7 @@ public class DynamicConfigServiceTests
         Task<WolverineListenerCounts> first = service.GetListenerCountsAsync(new WolverineListenerCounts(10, 10, 10, 10, 1), TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Task<(NotificationConfig Config, int PodCount)> second = service.GetDynamicConfig(new NotificationConfig(), TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
-        Assert.Single(podIds);
+        Guid podId = Assert.Single(podIds);
         Assert.False(second.IsCompleted);
         release.SetResult();
         var snapshot = await first;
@@ -371,7 +371,7 @@ public class DynamicConfigServiceTests
 
         Assert.Equal(2, snapshot.SmsSendResultListenerCount);
         Assert.Equal(2, podIds.Count);
-        Assert.Equal(podIds[0], podIds[1]);
+        Assert.Equal(podId, podIds[1]);
 
         async Task<IReadOnlyDictionary<string, string>> WaitForFirstRead()
         {
