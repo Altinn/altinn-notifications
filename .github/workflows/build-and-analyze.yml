@@ -23,18 +23,18 @@ on:
       - '.github/workflows/send-slack-warning.yml'
       - '.github/workflows/assign-issue-to-project.yml'
   pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
     paths-ignore: *paths-ignore
   workflow_dispatch:
 
 concurrency:
-  group: dotnet-analysis-${{ github.ref }}
+  group: dotnet-analysis-${{ github.ref }}${{ github.event.action == 'edited' && github.event.changes.base == null && '-edit' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate-solutions:
     name: Validate Solution Structure
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -588,14 +588,21 @@ jobs:
       - name: Run SonarCloud analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR_BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
         run: |
+          sonar_args=()
+          if [[ -n "$PR_BASE_REF" ]]; then
+            sonar_args+=(/d:sonar.pullrequest.base="$PR_BASE_REF")
+          fi
+
           dotnet-sonarscanner begin \
             /k:"Altinn_altinn-notifications" \
             /o:"altinn" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.cs.opencover.reportsPaths="coverage/**/coverage.opencover.xml" \
-            /d:sonar.exclusions="components/api/src/Altinn.Notifications.Persistence/Migration/**/*"
+            /d:sonar.exclusions="components/api/src/Altinn.Notifications.Persistence/Migration/**/*" \
+            "${sonar_args[@]}"
 
           if [[ "${{ needs.changes.outputs.api }}" == "true" || "${{ needs.changes.outputs.shared }}" == "true" ]]; then
             dotnet build components/api/Altinn.Notifications.API.slnx -c Release -v q
@@ -621,13 +628,22 @@ jobs:
 
   status-check:
     permissions:
+      actions: read
       contents: read
     name: Status Check
     needs: [validate-solutions, build, test-api, test-shared, test-sms, test-email, test-tools, sonarcloud]
     if: always()
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - name: Check job results
+        env:
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           echo "### Workflow Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Job | Result |" >> $GITHUB_STEP_SUMMARY
@@ -640,6 +656,65 @@ jobs:
           echo "| Test: Email Delivery Service | ${{ needs.test-email.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Test: Tools | ${{ needs.test-tools.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| SonarCloud | ${{ needs.sonarcloud.result }} |" >> $GITHUB_STEP_SUMMARY
+
+          if [[ "${{ github.event.action == 'edited' && github.event.changes.base == null }}" == "true" ]]; then
+            set -o pipefail
+            deadline=$((SECONDS + 1500))
+            fail() { echo "❌ $1"; exit 1; }
+
+            check_pull_request() {
+              local current
+              current=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '"\(.head.sha) \(.base.ref)"') || fail "Could not read the pull request"
+              [[ "$current" == "$HEAD_SHA $BASE_REF" ]] || fail "The pull request head or base changed while waiting"
+            }
+
+            check_pull_request
+
+            workflow_id=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.workflow_id') || fail "Could not resolve the workflow"
+
+            candidates=$(gh api --paginate "repos/$REPO/actions/workflows/$workflow_id/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" \
+              --jq '.workflow_runs[] | select(.id != (env.RUN_ID | tonumber)) | select(any(.pull_requests[]?; .number == (env.PR_NUMBER | tonumber) and .base.ref == env.BASE_REF)) | "\(.id)\t\(.run_started_at)"') \
+              || fail "Could not list previous runs"
+
+            prev=""
+            while IFS=$'\t' read -r candidate _; do
+              if [[ -z "$candidate" ]]; then
+                continue
+              fi
+              validate=$(gh api --paginate "repos/$REPO/actions/runs/$candidate/jobs?filter=latest&per_page=100" \
+                --jq '.jobs[] | select(.name == "Validate Solution Structure") | .conclusion // "pending"') \
+                || fail "Could not read jobs of run $candidate"
+              validate="${validate%%$'\n'*}"
+              if [[ -n "$validate" && "$validate" != "skipped" ]]; then
+                prev="$candidate"
+                break
+              fi
+            done < <(printf '%s\n' "$candidates" | sort -t$'\t' -k2,2r)
+
+            if [[ -z "$prev" ]]; then
+              fail "No run that validated this pull request, head commit and base branch was found"
+            fi
+            echo "Mirroring the result of run $prev"
+
+            while true; do
+              check_pull_request
+              run_state=$(gh api "repos/$REPO/actions/runs/$prev" --jq '"\(.status) \(.conclusion // "none")"') || fail "Could not read run $prev"
+              read -r run_status run_conclusion <<< "$run_state"
+              if [[ "$run_status" == "completed" ]]; then
+                break
+              fi
+              if (( SECONDS >= deadline )); then
+                fail "Timed out waiting for run $prev"
+              fi
+              sleep 30
+            done
+
+            if [[ "$run_conclusion" == "success" ]]; then
+              echo "✅ Run $prev succeeded"
+              exit 0
+            fi
+            fail "Run $prev concluded with: $run_conclusion"
+          fi
 
           if [[ "${{ needs.validate-solutions.result }}" == "failure" ]]; then
             echo "❌ Solution validation failed"

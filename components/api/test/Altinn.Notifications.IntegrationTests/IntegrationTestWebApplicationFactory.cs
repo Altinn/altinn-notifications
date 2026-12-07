@@ -5,8 +5,10 @@ using System.Runtime.ExceptionServices;
 using Altinn.Common.AccessToken.Services;
 using Altinn.Notifications.Configuration;
 using Altinn.Notifications.Core.Integrations;
+using Altinn.Notifications.Core.Services;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Extensions;
+using Altinn.Notifications.Integrations.Wolverine;
 using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Models.Email;
 using Altinn.Notifications.Models.Orders;
@@ -100,14 +102,17 @@ public class IntegrationTestWebApplicationFactory<TStartup> : WebApplicationFact
 
         builder.ConfigureTestServices(services =>
         {
-            var wolverineServices = services
+            // Database overrides can re-enable workers even when static test task counts are zero.
+            var servicesToRemove = services
                 .Where(s =>
+                    s.ImplementationType == typeof(ProcessItemsBackgroundService) ||
+                    s.ImplementationType == typeof(WolverineListenerConfigurationService) ||
                     s.ServiceType.Assembly.GetName().Name?.StartsWith("Wolverine") == true ||
                     s.ImplementationType?.Assembly.GetName().Name?.StartsWith("Wolverine") == true ||
                     s.ImplementationFactory?.Method.DeclaringType?.Assembly.GetName().Name?.StartsWith("Wolverine") == true)
                 .ToList();
 
-            foreach (var descriptor in wolverineServices)
+            foreach (var descriptor in servicesToRemove)
             {
                 services.Remove(descriptor);
             }
