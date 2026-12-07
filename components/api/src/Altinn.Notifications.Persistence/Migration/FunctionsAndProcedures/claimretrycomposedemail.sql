@@ -1,5 +1,4 @@
-CREATE OR REPLACE FUNCTION notifications.claim_composed_email_batch(
-    _batchsize integer DEFAULT NULL::integer)
+CREATE OR REPLACE FUNCTION notifications.claim_retry_composed_email(_retry_delay interval)
     RETURNS TABLE(
         alternateid  uuid,
         subject      text,
@@ -12,27 +11,27 @@ CREATE OR REPLACE FUNCTION notifications.claim_composed_email_batch(
     LANGUAGE 'plpgsql'
 AS $BODY$
 DECLARE
-    v_batchsize integer := GREATEST(1, COALESCE(_batchsize, 500));
     latest_email_timeout timestamp;
     v_limitlog_id integer;
 BEGIN
     SELECT id, emaillimittimeout
     INTO v_limitlog_id, latest_email_timeout
     FROM notifications.resourcelimitlog
-    WHERE id = (SELECT MAX(id) FROM notifications.resourcelimitlog)
-    FOR UPDATE;
+    WHERE id = (SELECT MAX(id) FROM notifications.resourcelimitlog);
 
     -- Check for active email timeout.
     IF latest_email_timeout IS NOT NULL AND latest_email_timeout > now() THEN
         RETURN;
-    ELSE
-        UPDATE notifications.resourcelimitlog
-        SET emaillimittimeout = NULL
-        WHERE id = v_limitlog_id;
     END IF;
 
+    UPDATE notifications.resourcelimitlog
+    SET emaillimittimeout = NULL
+    WHERE id = v_limitlog_id
+        AND emaillimittimeout IS NOT NULL
+        AND emaillimittimeout <= now();
+
     RETURN QUERY
-    WITH claimed_new_rows AS (
+    WITH claimed_retry_rows AS (
         SELECT
             email._id,
             email.alternateid,
@@ -41,19 +40,19 @@ BEGIN
             email.toaddress,
             email._orderid
         FROM notifications.emailnotifications email
-        JOIN notifications.orders o ON o._id = email._orderid
-        WHERE email.result = 'New'::emailnotificationresulttype
+        WHERE email.result = 'Retrying'::emailnotificationresulttype
+            AND email.resulttime <= now() - _retry_delay
             AND email.expirytime >= now()
-            AND o.type = 'Composed'::notificationordertype
-        ORDER BY email._id
+            AND email.iscomposed = true
+        ORDER BY email.resulttime, email._id
         FOR UPDATE OF email SKIP LOCKED
-        LIMIT v_batchsize
+        LIMIT 1
     ),
     updated_rows AS (
         UPDATE notifications.emailnotifications email
         SET resulttime = now(),
             result = 'Sending'::emailnotificationresulttype
-        FROM claimed_new_rows claimed
+        FROM claimed_retry_rows claimed
         WHERE email._id = claimed._id
         RETURNING
             claimed.alternateid,
@@ -76,10 +75,10 @@ BEGIN
 END;
 $BODY$;
 
-ALTER FUNCTION notifications.claim_composed_email_batch(integer)
+ALTER FUNCTION notifications.claim_retry_composed_email(interval)
     OWNER TO platform_notifications_admin;
 
-COMMENT ON FUNCTION notifications.claim_composed_email_batch(integer)
-    IS 'Claims and returns batches of email notifications for Composed orders (OrderType = 3).
-Returns an empty JSON array when no attachments are present.
-_batchsize: requested batch size (defaults to 500 if NULL or <1).';
+COMMENT ON FUNCTION notifications.claim_retry_composed_email(interval)
+    IS 'Claims and returns a single email notification in status Retrying for Composed orders (iscomposed = true).
+Only notifications that entered Retrying at least _retry_delay ago and have not expired are claimed.
+Returns an empty JSON array when no attachments are present.';

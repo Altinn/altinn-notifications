@@ -22,7 +22,7 @@ You can work on the entire system using the root solution or focus on individual
 
 Ensure you have the following installed:
 
-*   **[.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)** – Required to build and run the code.
+*   **[.NET 11.0 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)** – Required to build and run the code.
 *   **[Podman](https://podman.io/) (Preferred) or [Docker](https://www.docker.com/get-started)** – For running local infrastructure (ASB emulator and its dependencies).
 *   **[PostgreSQL](https://www.postgresql.org/download/) & [pgAdmin](https://www.pgadmin.org/download/)** – Database and management tool.
 *   **IDE:** [Visual Studio](https://visualstudio.microsoft.com/) or [Visual Studio Code](https://code.visualstudio.com/).

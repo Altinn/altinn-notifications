@@ -1,6 +1,6 @@
-CREATE OR REPLACE FUNCTION notifications.claim_email()
- RETURNS TABLE(alternateid uuid, subject text, body text, fromaddress text, toaddress text, contenttype text)
- LANGUAGE 'plpgsql'
+CREATE OR REPLACE FUNCTION notifications.claim_retry_daytime_email(_retry_delay interval)
+    RETURNS TABLE(alternateid uuid, subject text, body text, fromaddress text, toaddress text, contenttype text)
+    LANGUAGE 'plpgsql'
 AS $BODY$
 DECLARE
     latest_email_timeout timestamp;
@@ -13,14 +13,6 @@ BEGIN
 
     -- Check for active email timeout.
     IF latest_email_timeout IS NOT NULL AND latest_email_timeout > now() THEN
-        RETURN QUERY
-        SELECT NULL::uuid AS alternateid,
-               NULL::text AS subject,
-               NULL::text AS body,
-               NULL::text AS fromaddress,
-               NULL::text AS toaddress,
-               NULL::text AS contenttype
-        WHERE FALSE;
         RETURN;
     END IF;
 
@@ -31,7 +23,7 @@ BEGIN
         AND emaillimittimeout <= now();
 
     RETURN QUERY
-    WITH claimed_new_rows AS (
+    WITH claimed_retry_rows AS (
         SELECT
             email._id,
             email.alternateid,
@@ -40,10 +32,12 @@ BEGIN
             email.toaddress,
             email._orderid
         FROM notifications.emailnotifications email
-        WHERE email.result = 'New'::emailnotificationresulttype
+        WHERE email.result = 'Retrying'::emailnotificationresulttype
+            AND email.resulttime <= now() - _retry_delay
             AND email.expirytime >= now()
             AND email.iscomposed = false
-        ORDER BY email.expirytime
+            AND email.sendingtimepolicy = 2
+        ORDER BY email.resulttime, email._id
         FOR UPDATE OF email SKIP LOCKED
         LIMIT 1
     ),
@@ -51,7 +45,7 @@ BEGIN
         UPDATE notifications.emailnotifications email
         SET resulttime = now(),
             result = 'Sending'::emailnotificationresulttype
-        FROM claimed_new_rows claimed
+        FROM claimed_retry_rows claimed
         WHERE email._id = claimed._id
         RETURNING
             claimed.alternateid,
@@ -73,9 +67,10 @@ BEGIN
 END;
 $BODY$;
 
-ALTER FUNCTION notifications.claim_email()
+ALTER FUNCTION notifications.claim_retry_daytime_email(interval)
     OWNER TO platform_notifications_admin;
 
-COMMENT ON FUNCTION notifications.claim_email()
-    IS 'Claims and returns a single email notification, excluding Composed orders (OrderType = 3).
-Composed orders are processed through a dedicated pipeline to prevent head-of-line blocking.';
+COMMENT ON FUNCTION notifications.claim_retry_daytime_email(interval)
+    IS 'Claims and returns a single email notification in status Retrying with sending time policy Daytime (sendingtimepolicy = 2), excluding Composed orders (iscomposed = true).
+Only notifications that entered Retrying at least _retry_delay ago and have not expired are claimed.
+Anytime notifications are claimed by claim_retry_anytime_email and Composed notifications by claim_retry_composed_email.';

@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<ProjectGuid>{4ED9641C-6C11-4F23-8CFB-5E0B445643C2}</ProjectGuid>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<PackageReference Include="LinkMobilityNE.PSWin.Client" />
-		<PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
 		<PackageReference Include="Microsoft.Extensions.Http" />
 		<PackageReference Include="WolverineFx" />
 		<PackageReference Include="WolverineFx.AzureServiceBus" />

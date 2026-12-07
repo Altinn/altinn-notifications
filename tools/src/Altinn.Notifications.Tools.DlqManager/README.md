@@ -4,7 +4,7 @@ Interactive console tool for inspecting and remediating messages stuck on Azure 
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Access to the Azure Service Bus namespace (connection string)
 - Access to the notifications PostgreSQL database
 
