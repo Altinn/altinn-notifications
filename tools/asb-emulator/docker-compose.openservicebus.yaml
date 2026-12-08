@@ -1,0 +1,36 @@
+# OpenServiceBus (https://github.com/mauritsarissen/OpenServiceBus), an MIT-licensed Service Bus emulator, as an alternative to the
+# Microsoft emulator in docker-compose.yaml. The app host starts it with ServiceBus:Emulator = openservicebus. It reads the same config.json.
+# One port serves AMQP and the administration API (ATOM), 5300 serves its REST API and /health, and 5400 its Explorer UI.
+# Its own project name keeps it apart from the Microsoft emulator's project in this folder.
+name: openservicebus
+services:
+  openservicebus:
+    container_name: "openservicebus"
+    image: "${OSB_IMAGE:-mauritsarissen/openservicebus:1.12.1}"
+    volumes:
+      - "./config.json:/etc/openservicebus/config.json:ro"
+    ports:
+      - "127.0.0.1:${OSB_HOST_AMQP_PORT:-5672}:5672"
+      - "127.0.0.1:${OSB_HOST_HTTP_PORT:-5300}:5300"
+      - "127.0.0.1:${OSB_HOST_EXPLORER_PORT:-5400}:5400"
+    environment:
+      OPENSERVICEBUS_CONFIG: /etc/openservicebus/config.json
+      # Like the Microsoft emulator, every start begins with empty queues that are all Active.
+      OPENSERVICEBUS__STORAGE__MODE: InMemory
+      # Images with OTLP export send the broker's traces and metrics as servicebus to the collector below, which passes them on to
+      # the Aspire dashboard. The 1.12.1 image ignores these.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://openservicebus-otel:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      OTEL_SERVICE_NAME: servicebus
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+
+  # Splits the broker's telemetry by queue for the dashboard, see otel-collector.yaml. The app host sets the dashboard's OTLP endpoint
+  # and API key.
+  openservicebus-otel:
+    container_name: "openservicebus-otel"
+    image: "otel/opentelemetry-collector-contrib:0.165.0"
+    volumes:
+      - "./otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro"
+    environment:
+      DASHBOARD_OTLP_ENDPOINT: "${OSB_OTLP_ENDPOINT:-}"
+      DASHBOARD_OTLP_API_KEY: "${OSB_OTLP_API_KEY:-}"

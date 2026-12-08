@@ -49,7 +49,12 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 | `Postgres:UseContainer` | `true` | `false` uses a local PostgreSQL instead of starting a container |
 | `Postgres:ContainerName` | `notifications-db` | The Postgres container to start |
 | `Postgres:Port` | `5432` | Points the API at another port, e.g. to keep a separate database next to the one you use for development |
-| `ServiceBus:HealthPort` | `5300` | Host port for the emulator's health endpoint. Change it if 5300 is taken, e.g. by Altinn localtest. The services only use 5672. |
+| `ServiceBus:Emulator` | `microsoft` | `microsoft` or `openservicebus`, see [Service Bus emulator](#service-bus-emulator) |
+| `ServiceBus:AmqpPort` | `5672` | Host port for AMQP. Another port gives the services and `mock-acs` a connection string with that port, e.g. to run one emulator next to the other |
+| `ServiceBus:HealthPort` | `5300` | Host port for the emulator's health endpoint. Change it if 5300 is taken, e.g. by Altinn localtest. |
+| `ServiceBus:ExplorerPort` | `5400` | Host port for the OpenServiceBus Explorer UI. Only used with `openservicebus`. |
+| `ServiceBus:OpenServiceBusImage` | `mauritsarissen/openservicebus:1.12.1` | The OpenServiceBus image, e.g. a local build with [telemetry](#openservicebus-telemetry). Only used with `openservicebus`. |
+| `ServiceBus:TelemetryPort` | `21294` | The dashboard's extra OTLP/HTTP port on localhost, where OpenServiceBus sends its [telemetry](#openservicebus-telemetry). Only used with `openservicebus`. |
 | `Auth:Mode` | `mock` | `mock` or `at23`, see [Authentication](#authentication) |
 | `Auth:Port` | `5094` | Port of the `mock-auth` resource |
 | `Acs:Mode` | `mock` | `mock` or `real`, see [Email through the ACS mock](#email-through-the-acs-mock) |
@@ -98,12 +103,69 @@ Aspire builds the API, Email and SMS projects in one coordinated build before it
 | `wiremock-platform` | The [platform mocks](#platform-mocks) for Profile, Register, Authorization, Dialogporten, Maskinporten and condition endpoints. Not started when `Mocks:Enabled` is `false`. | 5131, 5121, 5151, 5171, 5199, 5197 |
 | `testharness-controlpanel` | The [test harness control panel](#test-harness-control-panel). Always started. Calls the [trigger endpoints](#triggers) on a schedule, and the mocks are grouped under it in the dashboard. | 5096 |
 | `postgres` | Starts the `notifications-db` container and shows its logs | 5432 |
-| `servicebus` | Starts the Service Bus emulator from `tools/asb-emulator` and shows its logs | 5672 |
+| `servicebus` | Starts the [Service Bus emulator](#service-bus-emulator) from `tools/asb-emulator` and shows its logs | 5672 |
+| `altinn.notifications.email.send`, `altinn.notifications.sms.send`, ... | One per queue in `tools/asb-emulator/config.json`, under `servicebus`. See [Queues](#queues). | |
+| `servicebus-otel` | Shows the logs of the collector that passes OpenServiceBus's telemetry to the dashboard. Only with `ServiceBus:Emulator` = `openservicebus`. See [OpenServiceBus telemetry](#openservicebus-telemetry). | |
 
 * The services run with `ASPNETCORE_ENVIRONMENT=Development` on fixed ports, so the URLs in `appsettings*.json` keep working.
 * Each service has a **Swagger** link in the URLs column.
 * The services wait until `postgres` is running and the emulator reports healthy.
 * The containers live in Podman or Docker, not in Aspire. Stopping Aspire stops the services, but `notifications-db` and the emulator keep running.
+
+## Service Bus emulator
+
+`ServiceBus:Emulator` picks the emulator. Both read the queues from `tools/asb-emulator/config.json`.
+
+| | `microsoft` (default) | `openservicebus` |
+| :--- | :--- | :--- |
+| What | [Microsoft's emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator) and a SQL Server container, from `docker-compose.yaml` | [OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus) 1.12.1, one container from `docker-compose.openservicebus.yaml`, MIT-licensed, one maintainer |
+| Containers | `servicebus-emulator`, `mssql` | `openservicebus` |
+| Ports | AMQP 5672, HTTP 5300 (health and administration client) | AMQP and administration client on 5672, REST API and health on 5300, Explorer UI on 5400 |
+| Queues after a restart | Empty and `Active` | Empty and `Active` (in-memory storage) |
+| UI | None | **Explorer** link on `servicebus`: queues with counts, status, send, receive, dead-letter, purge, and charts of the counts while the page is open |
+| Message counts | Always 0 | Active, dead-lettered and scheduled, as in Azure |
+| Suspended queues | Behave as in Azure | Differ from Azure, see [Set queue status](#set-queue-status) |
+
+To try OpenServiceBus next to a running Microsoft emulator, move its ports:
+
+```json
+{
+  "ServiceBus": {
+    "Emulator": "openservicebus",
+    "AmqpPort": 5682,
+    "HealthPort": 5310
+  }
+}
+```
+
+### OpenServiceBus telemetry
+
+OpenServiceBus records its own traces and metrics, and the app host points the container at the dashboard. The 1.12.1 image has no exporter, so nothing arrives from it, and the queue resources show the message counts instead. An image with OTLP export (not released yet, see [mauritsarissen/OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus)) sends them as `servicebus`, with the queue in `messaging.destination.name`:
+
+* Traces: `osb.send`, `osb.receive` and `osb.settle` for every message. Each is a trace of its own: OpenServiceBus does not continue the sender's trace.
+* Metrics: `osb.messages.sent`, `.received`, `.dispositioned`, `.deadlettered` and `.expired`, and `osb.queue.depth` per queue, every 5 seconds. A counter shows up once it has counted something.
+
+They go through an OpenTelemetry Collector, `openservicebus-otel` from the same compose file, whose logs are the resource `servicebus-otel`. It splits them by queue ([otel-collector.yaml](../asb-emulator/otel-collector.yaml)):
+
+* Each queue's metrics and traces show on that queue's own Metrics and Traces pages, e.g. `altinn.notifications.sms.send`. Its dead-letter queues count as the queue, with `$DeadLetterQueue` or `$Transfer/$DeadLetterQueue` in the `subqueue` dimension.
+* `servicebus` keeps the metrics for all queues together, with the queue as a dimension. Its traces are only on the queues' pages, and under All resources.
+
+To use a local build of it:
+
+```json
+{
+  "ServiceBus": {
+    "Emulator": "openservicebus",
+    "OpenServiceBusImage": "openservicebus:otlp-dev"
+  }
+}
+```
+
+How it reaches the dashboard:
+
+* The collector reaches the dashboard as `host.docker.internal`, but it does not trust the development certificate on the dashboard's https OTLP endpoint. So with `openservicebus` the dashboard also takes OTLP over plain HTTP on `localhost:21294` (`ServiceBus:TelemetryPort`), and the app host sets `ASPIRE_ALLOW_UNSECURED_TRANSPORT`, without which Aspire refuses an http endpoint. The dashboard and its other endpoints stay on https.
+* That endpoint needs the dashboard's OTLP API key like the other one. The app host keeps the key for the checkout, in the parameter `dashboard-otlp-api-key` (`aspire secret list`), instead of making a new one on each run. The collector's settings then stay the same, so compose does not recreate it on every start.
+* Changing the image recreates the OpenServiceBus container, and empties its queues, on the next start.
 
 ## Authentication
 
@@ -353,6 +415,17 @@ Use **Rebuild**, not **Restart**, to pick up a change. **Restart** starts the se
 * A port-forward only carries HTTP. Service Bus messages still go to the local emulator, so a forwarded service does not see messages from your local services, and the other way round.
 * Use **Use local** to switch back. The normal **Start** or **Restart** fails while the forward holds the port.
 
+### Queues
+
+Each queue in `tools/asb-emulator/config.json` is a resource under `servicebus`, named after the queue, e.g. `altinn.notifications.sms.send`. It works with both emulators.
+
+Aspire allows only letters, digits and hyphens in resource names, so the queue resources turn that check off to keep the dots. The dashboard shows telemetry on a resource's pages when its `service.name` is the resource name, so telemetry sent with a queue's name as `service.name` shows on that queue's Metrics and Traces pages. That is how OpenServiceBus's own telemetry gets there, see [OpenServiceBus telemetry](#openservicebus-telemetry).
+
+* **State** shows the queue's status and the messages in it, e.g. `Receive disabled · 12 waiting · 1 dead lettered` (the dashboard turns `ReceiveDisabled · 12 waiting · 1 dead-lettered` into words). Green is `Active`, yellow `ReceiveDisabled` or `SendDisabled`, red `Disabled`, and `Unknown` means the emulator did not answer.
+* The properties show the active, dead-lettered and scheduled message counts. Only OpenServiceBus reports them: the Microsoft emulator answers 0 for every count, also while messages wait.
+* The queues are read every 5 seconds once `servicebus` is healthy.
+* The commands **Set Active**, **Disable receive**, **Disable send** and **Disable** set the status. They are enabled while `servicebus` is healthy, except the one for the status the queue already has. From the terminal: `aspire resource altinn.notifications.sms.send disable-receive`.
+
 ### Set queue status
 
 `servicebus` has a **Set queue status** command that [suspends a queue](https://learn.microsoft.com/azure/service-bus-messaging/entity-suspend), to see how the services handle it. Pick a queue from `tools/asb-emulator/config.json` and a status:
@@ -364,7 +437,11 @@ Use **Rebuild**, not **Restart**, to pick up a change. **Restart** starts the se
 | `SendDisabled` | `MessagingEntityDisabled` | ✓ |
 | `Disabled` | `MessagingEntityDisabled` | `MessagingEntityDisabled` |
 
-* Listeners that are already connected start failing right away, and pick up the waiting messages as soon as the queue is `Active` again.
+* With the Microsoft emulator, listeners that are already connected start failing right away, and pick up the waiting messages as soon as the queue is `Active` again.
+* OpenServiceBus 1.12.1 does not do the same, so use the Microsoft emulator to test suspended queues:
+  * It sends connected listeners no error, so the services log no `MessagingEntityDisabled`. New receivers do get it.
+  * It counts every refused delivery to a connected listener as a delivery attempt. The services' listeners try every 3 seconds in Development, so after about 30 seconds a waiting message reaches `MaxDeliveryCount` (10) and goes to the dead-letter queue instead of to the service.
+  * A receive that was already waiting when the queue was disabled can still get one message.
 * The emulator resets every queue to `Active` when it restarts.
 * From the terminal, in `tools/aspire`:
 
@@ -389,4 +466,4 @@ Both come up as ready-made alternatives to the mocks here. Neither is used, for 
 
 * **`MSB4166: Child node exited prematurely` when a service starts**: an MSBuild worker crashed. Restart the service.
 * **`no container with name or ID "notifications-db"`**: create the container as shown in [Prerequisites](#prerequisites).
-* **Services start before the emulator is ready**: they wait for `servicebus` to be healthy. If it never becomes healthy, check its log and that nothing else is using ports 5672 or 5300.
+* **Services start before the emulator is ready**: they wait for `servicebus` to be healthy. If it never becomes healthy, check its log and that nothing else is using ports 5672 or 5300 (or the ports in `ServiceBus:AmqpPort` and `ServiceBus:HealthPort`).
