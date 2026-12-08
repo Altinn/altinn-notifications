@@ -279,7 +279,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         if (await reader.ReadAsync(cancellationToken))
         {
             long internalId = reader.GetInt64(reader.GetOrdinal("_id"));
-            var notificationOrder = await reader.GetFieldValueAsync<NotificationOrder>("notificationorders");
+            var notificationOrder = await reader.GetFieldValueAsync<NotificationOrder>("notificationorder", cancellationToken);
             notificationOrder.InternalId = internalId;
             notificationOrder.OrderProcessingStatus = processRetry ? OrderProcessingStatus.Retrying : OrderProcessingStatus.Registered;
             return notificationOrder;
