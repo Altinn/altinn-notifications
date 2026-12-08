@@ -62,7 +62,6 @@ public static class PlatformMocksBuilderExtensions
 
         if (systems.Single(s => s.Name == "Conditions") is { Enabled: true } conditions)
         {
-            mocks.WithEnvironment("PlatformMocksSettings__Conditions__Https", "true");
             foreach (var (condition, url) in ConditionUrls(conditions.Port))
             {
                 mocks.WithUrl(url, "Condition " + condition);

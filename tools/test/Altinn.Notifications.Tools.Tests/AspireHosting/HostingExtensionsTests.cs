@@ -176,7 +176,6 @@ public partial class HostingExtensionsTests
         Assert.Equal("6121", mockEnvironment["PlatformMocksSettings__Register__Port"]);
         Assert.Equal("http://localhost:5197/token", apiEnvironment["SendConditionClient__MaskinportenSettings__TokenEndpoint"]);
         Assert.NotEmpty(apiEnvironment["SendConditionClient__MaskinportenSettings__EncodedJwk"]);
-        Assert.Equal("true", mockEnvironment["PlatformMocksSettings__Conditions__Https"]);
         Assert.Contains(api.Resource.Annotations.OfType<WaitAnnotation>(), w => w.Resource == mocks.Resource);
     }
 

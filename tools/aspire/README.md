@@ -8,6 +8,8 @@ For step-by-step recipes for common tasks, such as sending a test SMS, testing a
 
 * [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 * A trusted ASP.NET Core development certificate: `dotnet dev-certs https --trust`. The condition mock serves it, so the API can call the condition URLs over https.
+
+  On Linux, `aspire run` takes care of the certificate itself, so you need neither the command nor `SSL_CERT_DIR`. It creates the development certificate if there is none, adds it to .NET's trusted root store (`~/.dotnet/corefx/cryptography/x509stores/root`), and starts each resource with an `SSL_CERT_DIR` that includes it. If you do run `dotnet dev-certs https --trust`, it exits with code 4 and warns that `SSL_CERT_DIR` must include `$HOME/.aspnet/dev-certs/trust`. That only matters for tools outside .NET that use OpenSSL, and the stack works without it. Tested on Ubuntu 26.04 with the .NET 11 SDK and Aspire CLI 17.
 * [Aspire CLI](https://aspire.dev/get-started/install-cli/) 17 or later. The app host gets the dashboard and the orchestrator from the CLI, so an older CLI cannot run it. Update with `aspire update --self`.
 * Docker or [Podman](https://podman.io/). The app host uses whichever is running (see [Settings](#settings))
 * A container named `notifications-db` with the database and roles from [Database Setup](../../getting-started.md#3-database-setup-postgresql), or a local PostgreSQL (see [Settings](#settings)). For example (replace `podman` with `docker` if you use Docker):
@@ -295,6 +297,14 @@ On every start the app host also writes `.env.v2 aspire` next to it: the values 
   ```
 
   The CLI warns that it cannot save the token to the read-only environment file. That is expected: it keeps the token for the rest of the run.
+
+* **Bruno CLI** (`npm install --global @usebruno/cli`), for example on Linux: copy `.env.v2 aspire` to `.env` in the collection folder after the app host has started, and run from there:
+
+  ```bash
+  bru run "test-util/new-auth-token.bru" "instant-demo" "v2 (future)" -r --env "v2 aspire"
+  ```
+
+  It saves the token in `environments/v2 aspire.bru`, so leave that change out of your commits.
 
 The condition URLs in `aspire.env` stay on `conditions.dev.localhost` also when Bruno runs in Docker, since the API calls them.
 
