@@ -121,6 +121,10 @@ namespace Altinn.Notifications.Core.Services
                 {
                     _logger.LogWarning("Orders not due distribution for {Timestamp} {IntervalLabel}: {Count} {Index}", timestamp, $":{row.IntervalLabel}", row.Count, i++);
                 }
+                else
+                {
+                    _logger.LogError("No orders not due");
+                }
             }
         }
 
