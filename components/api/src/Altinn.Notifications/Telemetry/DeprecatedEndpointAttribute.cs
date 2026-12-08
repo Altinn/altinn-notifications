@@ -8,7 +8,8 @@ namespace Altinn.Notifications.Telemetry;
 /// </summary>
 /// <remarks>
 /// The counter is not subject to trace sampling and is the authoritative signal for usage.
-/// Example query: <c>customMetrics | where name == "altinn.notifications.deprecated.endpoint.calls" | summarize calls = sum(valueSum) by tostring(customDimensions.endpoint), tostring(customDimensions.creator)</c>.
+/// Example query: <c>customMetrics | where name == "altinn.notifications.deprecated.endpoint.calls" | summarize calls = sum(valueSum) by tostring(customDimensions.endpoint), tostring(customDimensions.creator), tostring(customDimensions.auth), tostring(customDimensions.app)</c>.
+/// <c>auth</c> is <c>accesstoken</c> for calls from Altinn apps (app-lib) and <c>bearer</c> for direct API integrations; <c>app</c> is <c>{org}/{app}</c> for access token calls.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class DeprecatedEndpointAttribute : TypeFilterAttribute
