@@ -196,6 +196,13 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         // Assert
         Assert.Equal(expectedValue, actual);
+
+        bool isComposed = await PostgreUtil.RunSqlReturnOutput<bool>($"SELECT iscomposed FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        Assert.Equal(order.Type == OrderType.Composed, isComposed);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        long expectedInternalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _id FROM notifications.orders WHERE alternateid = '{order.Id}'");
+        Assert.Equal(expectedInternalId, internalId);
     }
 
     [Theory]
@@ -244,30 +251,6 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
         return (EmailNotificationRepository)ServiceUtil
             .GetServices(new List<Type>() { typeof(IEmailNotificationRepository) })
             .First(i => i.GetType() == typeof(EmailNotificationRepository));
-    }
-
-    [Fact]
-    public async Task GetRecipients_ValidOrderId_ReturnsEmailRecipient()
-    {
-        // Arrange
-        EmailNotificationRepository repo = (EmailNotificationRepository)ServiceUtil
-           .GetServices(new List<Type>() { typeof(IEmailNotificationRepository) })
-           .First(i => i.GetType() == typeof(EmailNotificationRepository));
-
-        (NotificationOrder order, EmailNotification emailNotification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
-        _orderIdsToDelete.Add(order.Id);
-        EmailRecipient expectedRecipient = emailNotification.Recipient;
-
-        // Act
-        List<EmailRecipient> actual = await repo.GetRecipients(order.Id);
-
-        EmailRecipient actualRecipient = actual[0];
-
-        // Assert
-        Assert.Single(actual);
-        Assert.Equal(expectedRecipient.ToAddress, actualRecipient.ToAddress);
-        Assert.Equal(expectedRecipient.NationalIdentityNumber, actualRecipient.NationalIdentityNumber);
-        Assert.Equal(expectedRecipient.OrganizationNumber, actualRecipient.OrganizationNumber);
     }
 
     [Fact]

@@ -5,7 +5,6 @@ using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Models.NotificationTemplate;
 using Altinn.Notifications.Core.Models.Orders;
-using Altinn.Notifications.Core.Models.Recipients;
 using Altinn.Notifications.Core.Persistence;
 using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Persistence.Repository;
@@ -141,29 +140,6 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetRecipients_ShouldReturnRecipientsForGivenOrderId()
-    {
-        // Arrange
-        SmsNotificationRepository repo = ServiceUtil
-            .GetServices([typeof(ISmsNotificationRepository)])
-            .OfType<SmsNotificationRepository>()
-            .First();
-
-        (NotificationOrder order, SmsNotification smsNotification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
-        _orderIdsToCleanup.Add(order.Id);
-        SmsRecipient expectedRecipient = smsNotification.Recipient;
-
-        // Act
-        List<SmsRecipient> actual = await repo.GetRecipients(order.Id);
-
-        // Assert
-        SmsRecipient actualRecipient = Assert.Single(actual);
-        Assert.Equal(expectedRecipient.MobileNumber, actualRecipient.MobileNumber);
-        Assert.Equal(expectedRecipient.OrganizationNumber, actualRecipient.OrganizationNumber);
-        Assert.Equal(expectedRecipient.NationalIdentityNumber, actualRecipient.NationalIdentityNumber);
-    }
-
-    [Fact]
     public async Task AddNotification_ShouldInsertSmsNotificationIntoDatabase()
     {
         // Arrange
@@ -203,6 +179,16 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         int actualCount = await PostgreUtil.RunSqlReturnOutput<int>(sql);
 
         Assert.Equal(1, actualCount);
+
+        short sendingTimePolicy = await PostgreUtil.RunSqlReturnOutput<short>(
+            $"SELECT sendingtimepolicy FROM notifications.smsnotifications WHERE alternateid = '{smsNotificationId}'");
+        Assert.Equal((short)SendingTimePolicy.Daytime, sendingTimePolicy);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>(
+            $"SELECT _orderid FROM notifications.smsnotifications WHERE alternateid = '{smsNotificationId}'");
+        long expectedInternalId = await PostgreUtil.RunSqlReturnOutput<long>(
+            $"SELECT _id FROM notifications.orders WHERE alternateid = '{orderId}'");
+        Assert.Equal(expectedInternalId, internalId);
     }
 
     [Theory]
