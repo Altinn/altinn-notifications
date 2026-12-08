@@ -123,8 +123,17 @@ namespace Altinn.Notifications.Core.Services
                 }
                 else
                 {
-                    _logger.LogError("No orders not due");
+                    _logger.LogError("Distribution debug no row");
                 }
+            }
+
+            if (distributionTable.Count == 0)
+            {
+                _logger.LogError("Distribution debug no data");
+            }
+            else
+            {
+                _logger.LogError("Distribution debug data found");
             }
         }
 
