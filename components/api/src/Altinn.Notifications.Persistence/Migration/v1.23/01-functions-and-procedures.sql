@@ -2403,7 +2403,7 @@ ALTER PROCEDURE notifications.insertemailnotification_v3(bigint, uuid, text, tex
     OWNER TO platform_notifications_admin;
 
 COMMENT ON PROCEDURE notifications.insertemailnotification_v3(bigint, uuid, text, text, text, text, text, text, timestamptz, timestamptz, boolean, smallint)
-    IS 'Inserts a new email notification linked to the given order.'
+    IS 'Inserts a new email notification linked to the given order.';
 
 
 -- insertemailtext.sql:
@@ -2748,11 +2748,11 @@ BEGIN
 END;
 $BODY$;
 
-ALTER PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, text, timestamptz, timestamptz, smallint)
+ALTER PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, timestamptz, timestamptz, smallint)
     OWNER TO platform_notifications_admin;
 
-COMMENT ON PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, text, timestamptz, timestamptz, smallint)
-    IS 'Inserts a new SMS notification linked to the given order.'
+COMMENT ON PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, timestamptz, timestamptz, smallint)
+    IS 'Inserts a new SMS notification linked to the given order.';
 
 -- insertstatusfeed.sql:
 -- FUNCTION: notifications.insertstatusfeed_v2(bigint, text, jsonb)

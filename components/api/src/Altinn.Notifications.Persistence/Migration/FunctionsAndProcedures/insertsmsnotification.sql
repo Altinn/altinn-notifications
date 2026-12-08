@@ -40,8 +40,8 @@ BEGIN
 END;
 $BODY$;
 
-ALTER PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, text, timestamptz, timestamptz, smallint)
+ALTER PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, timestamptz, timestamptz, smallint)
     OWNER TO platform_notifications_admin;
 
-COMMENT ON PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, text, timestamptz, timestamptz, smallint)
-    IS 'Inserts a new SMS notification linked to the given order.'
+COMMENT ON PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, timestamptz, timestamptz, smallint)
+    IS 'Inserts a new SMS notification linked to the given order.';

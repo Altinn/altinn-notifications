@@ -50,4 +50,4 @@ ALTER PROCEDURE notifications.insertemailnotification_v3(bigint, uuid, text, tex
     OWNER TO platform_notifications_admin;
 
 COMMENT ON PROCEDURE notifications.insertemailnotification_v3(bigint, uuid, text, text, text, text, text, text, timestamptz, timestamptz, boolean, smallint)
-    IS 'Inserts a new email notification linked to the given order.'
+    IS 'Inserts a new email notification linked to the given order.';
