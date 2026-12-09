@@ -50,8 +50,8 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     private const string _insertSmsTextSql = "insert into notifications.smstexts(_orderid, sendernumber, body) VALUES ($1, $2, $3)"; // __orderid, _sendernumber, _body
     private const string _advanceStatusSql = "update notifications.orders set processedstatus =$1::orderprocessingstate, processed = CURRENT_TIMESTAMP where alternateid=$2";
     private const string _retryStatusSql = "call notifications.updateorderretry($1, $2, $3)"; // (_orderid, _retryreason, _maxretrycount)
-    private const string _getOrderPastSendTime = "select notifications.getorder_pastsendtime()";
-    private const string _getOrderRetry = "select notifications.getorder_retry($1)";
+    private const string _getOrderPastSendTime = "select * from notifications.getorder_pastsendtime_v2()";
+    private const string _getOrderRetry = "select * from notifications.getorder_retry_v2($1)";
     private const string _getOrderIncludeStatus = "select * from notifications.getorder_includestatus_v5($1, $2)"; // _alternateid,  creator
     private const string _cancelAndReturnOrder = "select * from notifications.cancelorder_v2($1, $2)"; // _alternateid,  creator
     private const string _insertOrderChainSql = "select notifications.insertorderchain_v2($1, $2, $3, $4, $5)"; // (_orderid, _idempotencyid, _creatorname, _created, _orderchain)
@@ -59,8 +59,8 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     private const string _getOrdersChainTrackingSql = "SELECT * FROM notifications.get_orders_chain_tracking_v2($1, $2)"; // (_creatorname, _idempotencyid)
     private const string _getComposedOrderChainTrackingSql = "SELECT * FROM notifications.get_composed_order_chain_tracking($1, $2)"; // (_creatorname, _idempotencyid)
     private const string _tryMarkOrderAsCompletedSql = "SELECT notifications.trymarkorderascompleted($1, $2)"; // (_alternateid, _alternateidsource)
-    private const string _insertSmsNotificationSql = "call notifications.insertsmsnotification_v2($1, $2, $3, $4, $5, $6, $7, $8, $9)"; // (_orderid, _alternateid, _recipientorgno, _recipientnin, _mobilenumber, _customizedbody, _result, _resulttime, _expirytime)
-    private const string _insertEmailNotificationSql = "call notifications.insertemailnotification_v2($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"; // (_orderid, _alternateid, _recipientorgno, _recipientnin, _toaddress, _customizedbody, _customizedsubject, _result, _resulttime, _expirytime, _total_attachment_size_bytes)
+    private const string _insertSmsNotificationSql = "call notifications.insertsmsnotification_v3($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"; // (_orderid, _alternateid, _recipientorgno, _recipientnin, _mobilenumber, _customizedbody, _result, _resulttime, _expirytime, _sendingtimepolicy)
+    private const string _insertEmailNotificationSql = "call notifications.insertemailnotification_v3($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"; // (_orderid, _alternateid, _recipientorgno, _recipientnin, _toaddress, _customizedbody, _customizedsubject, _result, _resulttime, _expirytime, _iscomposed, _sendingtimepolicy)
     private const string _getInstantOrderTrackingInformationSql = "SELECT * FROM notifications.get_instant_order_tracking(_creatorname := @creatorName, _idempotencyid := @idempotencyId)";
 
     /// <inheritdoc/>
@@ -213,7 +213,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
             getOrderChainId: () => instantNotificationOrder.OrderChainId,
             insertInstantOrderAction: (connection, transaction, token) => InsertInstantNotificationOrderAsync(instantNotificationOrder, connection, transaction, token),
             insertTemplateAction: (mainOrderId, connection, transaction, token) => InsertSmsTextAsync(mainOrderId, smsTemplate, connection, transaction, token),
-            insertNotificationAction: (connection, transaction, token) => InsertSmsNotificationAsync(smsNotification, smsExpiryDateTime, connection, transaction, token),
+            insertNotificationAction: (mainOrderId, connection, transaction, token) => InsertSmsNotificationAsync(smsNotification, smsExpiryDateTime, mainOrderId, notificationOrder.SmsSendingTimePolicy, connection, transaction, token),
             cancellationToken: cancellationToken);
     }
 
@@ -227,7 +227,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
             getOrderChainId: () => instantSmsNotificationOrder.OrderChainId,
             insertInstantOrderAction: (connection, transaction, token) => InsertInstantSmsNotificationOrderAsync(instantSmsNotificationOrder, connection, transaction, token),
             insertTemplateAction: (mainOrderId, connection, transaction, token) => InsertSmsTextAsync(mainOrderId, smsTemplate, connection, transaction, token),
-            insertNotificationAction: (connection, transaction, token) => InsertSmsNotificationAsync(smsNotification, smsExpiryDateTime, connection, transaction, token),
+            insertNotificationAction: (mainOrderId, connection, transaction, token) => InsertSmsNotificationAsync(smsNotification, smsExpiryDateTime, mainOrderId, notificationOrder.SmsSendingTimePolicy, connection, transaction, token),
             cancellationToken: cancellationToken);
     }
 
@@ -241,7 +241,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
             getOrderChainId: () => instantEmailNotificationOrder.OrderChainId,
             insertInstantOrderAction: (connection, transaction, token) => InsertInstantEmailNotificationOrderAsync(instantEmailNotificationOrder, connection, transaction, token),
             insertTemplateAction: (mainOrderId, connection, transaction, token) => InsertEmailTextAsync(mainOrderId, emailTemplate, connection, transaction, token),
-            insertNotificationAction: (connection, transaction, token) => InsertEmailNotificationAsync(emailNotification, emailExpiryDateTime, connection, transaction, token),
+            insertNotificationAction: (mainOrderId, connection, transaction, token) => InsertEmailNotificationAsync(emailNotification, emailExpiryDateTime, mainOrderId, notificationOrder.EmailSendingTimePolicy, notificationOrder.Type == OrderType.Composed, connection, transaction, token),
             cancellationToken: cancellationToken);
     }
 
@@ -276,7 +276,9 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         await using NpgsqlDataReader reader = await pgcom.ExecuteReaderAsync(cancellationToken);
         if (await reader.ReadAsync(cancellationToken))
         {
-            var notificationOrder = await reader.GetFieldValueAsync<NotificationOrder>(0, cancellationToken);
+            long internalId = reader.GetInt64(reader.GetOrdinal("_id"));
+            var notificationOrder = await reader.GetFieldValueAsync<NotificationOrder>("notificationorder", cancellationToken);
+            notificationOrder.InternalId = internalId;
             notificationOrder.OrderProcessingStatus = processRetry ? OrderProcessingStatus.Retrying : OrderProcessingStatus.Registered;
             return notificationOrder;
         }
@@ -592,6 +594,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         await reader.ReadAsync(cancellationToken);
 
         long orderId = (long)reader.GetValue(0);
+        order.InternalId = orderId;
         return orderId;
     }
 
@@ -775,6 +778,8 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     /// </summary>
     /// <param name="notification">The SMS notification to persist.</param>
     /// <param name="smsExpiryDateTime">The expiry date and time for the SMS.</param>
+    /// <param name="internalId">The generated database identifier of the notification order.</param>
+    /// <param name="sendingTimePolicy">The SMS sending time policy inherited from the order.</param>
     /// <param name="connection">
     /// The active <see cref="NpgsqlConnection"/> to the PostgreSQL database.
     /// </param>
@@ -787,11 +792,11 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     /// <returns>
     /// A <see cref="Task"/> representing the asynchronous operation.
     /// </returns>
-    private static async Task InsertSmsNotificationAsync(SmsNotification notification, DateTime smsExpiryDateTime, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
+    private static async Task InsertSmsNotificationAsync(SmsNotification notification, DateTime smsExpiryDateTime, long internalId, SendingTimePolicy? sendingTimePolicy, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
     {
         await using NpgsqlCommand pgcom = new(_insertSmsNotificationSql, connection, transaction);
 
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.OrderId);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, internalId);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.Id);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, string.IsNullOrWhiteSpace(notification.Recipient.OrganizationNumber) ? (object)DBNull.Value : notification.Recipient.OrganizationNumber);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, string.IsNullOrWhiteSpace(notification.Recipient.NationalIdentityNumber) ? (object)DBNull.Value : notification.Recipient.NationalIdentityNumber);
@@ -800,6 +805,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.SendResult.Result.ToString());
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, smsExpiryDateTime);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy == SendingTimePolicy.Anytime ? (short)1 : (short)2);
 
         await pgcom.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -829,7 +835,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         Func<Guid> getOrderChainId,
         Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task<long>> insertInstantOrderAction,
         Func<long, NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task> insertTemplateAction,
-        Func<NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task> insertNotificationAction,
+        Func<long, NpgsqlConnection, NpgsqlTransaction, CancellationToken, Task> insertNotificationAction,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -847,7 +853,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         await insertTemplateAction(mainOrderId, connection, transaction, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
-        await insertNotificationAction(connection, transaction, cancellationToken);
+        await insertNotificationAction(mainOrderId, connection, transaction, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
         await transaction.CommitAsync(cancellationToken);
@@ -916,14 +922,17 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     /// </summary>
     /// <param name="notification">The email notification to persist.</param>
     /// <param name="emailExpiryDateTime">The expiry time for the email notification.</param>
+    /// <param name="internalId">The generated database identifier of the notification order.</param>
+    /// <param name="sendingTimePolicy">The email sending time policy inherited from the order.</param>
+    /// <param name="isComposed">Whether the notification belongs to a composed email order.</param>
     /// <param name="connection">The active database connection.</param>
     /// <param name="transaction">The active database transaction.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    private static async Task InsertEmailNotificationAsync(EmailNotification notification, DateTime emailExpiryDateTime, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
+    private static async Task InsertEmailNotificationAsync(EmailNotification notification, DateTime emailExpiryDateTime, long internalId, SendingTimePolicy? sendingTimePolicy, bool isComposed, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
     {
         await using NpgsqlCommand pgcom = new(_insertEmailNotificationSql, connection, transaction);
 
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.OrderId);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, internalId);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.Id);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, string.IsNullOrWhiteSpace(notification.Recipient.OrganizationNumber) ? (object)DBNull.Value : notification.Recipient.OrganizationNumber);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, string.IsNullOrWhiteSpace(notification.Recipient.NationalIdentityNumber) ? (object)DBNull.Value : notification.Recipient.NationalIdentityNumber);
@@ -933,7 +942,8 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.SendResult.Result.ToString());
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, emailExpiryDateTime);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, 0L);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Boolean, isComposed);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy == SendingTimePolicy.Daytime ? (short)2 : (short)1);
 
         await pgcom.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -951,13 +961,15 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
 
         IReadOnlyList<EmailNotification> emailNotifications = emailOrderProcessingResult?.EmailNotifications ?? [];
         IReadOnlyList<SmsNotification> smsNotifications = smsOrderProcessingResult?.Notifications ?? [];
+        long internalId = order.InternalId ?? throw new InvalidOperationException(
+            $"Internal id is missing for notification order {order.Id}");
 
         if (emailNotifications.Count > 0)
         {
             var emailExpiry = emailOrderProcessingResult!.ExpirationDateTime ?? DateTime.UtcNow;
             foreach (var notification in emailNotifications)
             {
-                await InsertEmailNotificationAsync(notification, emailExpiry, connection, transaction, cancellationToken);
+                await InsertEmailNotificationAsync(notification, emailExpiry, internalId, order.EmailSendingTimePolicy, order.Type == OrderType.Composed, connection, transaction, cancellationToken);
             }
         }
 
@@ -966,7 +978,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
             var smsExpiry = smsOrderProcessingResult!.ExpirationDateTime ?? DateTime.UtcNow;
             foreach (var notification in smsNotifications)
             {
-                await InsertSmsNotificationAsync(notification, smsExpiry, connection, transaction, cancellationToken);
+                await InsertSmsNotificationAsync(notification, smsExpiry, internalId, order.SmsSendingTimePolicy, connection, transaction, cancellationToken);
             }
         }
 

@@ -1,5 +1,5 @@
-CREATE OR REPLACE PROCEDURE notifications.insertsmsnotification_v2(
-    _orderid uuid,
+CREATE OR REPLACE PROCEDURE notifications.insertsmsnotification_v3(
+    _orderid bigint,
     _alternateid uuid,
     _recipientorgno TEXT,
     _recipientnin TEXT,
@@ -7,21 +7,12 @@ CREATE OR REPLACE PROCEDURE notifications.insertsmsnotification_v2(
     _customizedbody TEXT,
     _result TEXT,
     _resulttime timestamptz,
-    _expirytime timestamptz
+    _expirytime timestamptz,
+    _sendingtimepolicy smallint
 )
 LANGUAGE 'plpgsql'
 AS $BODY$
-DECLARE
-    __orderid BIGINT;
-    __sendingtimepolicy SMALLINT;
 BEGIN
-    SELECT
-        _id,
-        CASE WHEN COALESCE(notificationorder ->> 'sendingTimePolicy', notificationorder ->> 'SendingTimePolicy')::int = 1 THEN 1 ELSE 2 END
-        INTO __orderid, __sendingtimepolicy
-    FROM notifications.orders
-    WHERE alternateid = _orderid;
-
     INSERT INTO notifications.smsnotifications(
         _orderid,
         alternateid,
@@ -35,7 +26,7 @@ BEGIN
         sendingtimepolicy
     )
     VALUES (
-        __orderid,
+        _orderid,
         _alternateid,
         _recipientorgno,
         _recipientnin,
@@ -44,7 +35,13 @@ BEGIN
         _result::smsnotificationresulttype,
         _resulttime,
         _expirytime,
-        __sendingtimepolicy
+        _sendingtimepolicy
     );
 END;
 $BODY$;
+
+ALTER PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, timestamptz, timestamptz, smallint)
+    OWNER TO platform_notifications_admin;
+
+COMMENT ON PROCEDURE notifications.insertsmsnotification_v3(bigint, uuid, text, text, text, text, text, timestamptz, timestamptz, smallint)
+    IS 'Inserts a new SMS notification linked to the given order.';
