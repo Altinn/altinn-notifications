@@ -105,7 +105,7 @@ With `altinn_env=local` the tests run against the [Aspire app host](../../../../
 | Tokens | Altinn test token generator or Maskinporten | The mock token issuer, the `mock-auth` resource, on `http://localhost:5094`, or `-e token_generator_url=...` |
 | Secrets | From `--secret-source` | `--secret-source=file=.secrets.aspire`. The app host writes the file on every start, with the token issuer's user and the password it generated for the checkout. Nothing checks `subscriptionKey`. |
 | `emailRecipient`, `smsRecipient` | Required | Default to `aspire@example.com` and `+4799999999` |
-| Condition endpoints | `/notifications/api/v1/tests/sendcondition` | The condition mock on `http://local.altinn.cloud:5199/condition/{true,false}`. The API only accepts condition URLs with a top-level domain, and `local.altinn.cloud` resolves to 127.0.0.1. |
+| Condition endpoints | `/notifications/api/v1/tests/sendcondition` | The condition mock on `https://conditions.dev.localhost:5199/condition/{true,false}`. The API only accepts condition URLs with a top-level domain. .NET resolves `conditions.dev.localhost` to loopback, and the development certificate covers it. |
 
 The platform mocks give any national identity number and organisation number contact points, so `ninRecipient` and `orgNoRecipient` can be any 11 and 9 digits. The values below match the Bruno test data in `components/api/test/bruno/aspire.env`. See the [platform mocks](../../../../tools/src/Altinn.Notifications.Tools.PlatformMocks/README.md) for the few numbers that behave differently, e.g. a reserved person.
 
@@ -129,7 +129,7 @@ docker compose run -v ./.secrets.aspire:/.secrets.aspire:ro k6 run /src/tests/or
     -e token_generator_url=http://host.docker.internal:5094
 ```
 
-The condition URLs stay on `local.altinn.cloud`, since the API calls them, not k6.
+The condition URLs stay on `conditions.dev.localhost`, since the API calls them, not k6.
 
 A smoke run of every test:
 

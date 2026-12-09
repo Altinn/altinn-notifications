@@ -72,7 +72,6 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
         [
             WolverineSettings.SendSmsQueueName,
             WolverineSettings.EmailSendQueueName,
-            WolverineSettings.PastDueOrdersQueueName,
             WolverineSettings.SmsSendResultQueueName,
             WolverineSettings.EmailSendResultQueueName,
             WolverineSettings.ComposedEmailSendQueueName,
