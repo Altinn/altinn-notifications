@@ -1699,9 +1699,9 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         // Verify reminder
         Assert.NotNull(result.OrderChainReceipt.Reminders);
-        Assert.Single(result.OrderChainReceipt.Reminders);
-        Assert.Null(result.OrderChainReceipt.Reminders[0].SendersReference);
-        Assert.Equal(reminderId, result.OrderChainReceipt.Reminders[0].ShipmentId);
+        NotificationOrderChainShipment reminder = Assert.Single(result.OrderChainReceipt.Reminders);
+        Assert.Null(reminder.SendersReference);
+        Assert.Equal(reminderId, reminder.ShipmentId);
     }
 
     [Fact]
