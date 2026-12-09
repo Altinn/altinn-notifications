@@ -151,9 +151,9 @@ if (mocksEnabled)
     if (builder.Configuration.GetValue("Mocks:Conditions:Enabled", true))
     {
         int conditionsPort = builder.Configuration.GetValue("Mocks:Conditions:Port", 5199);
-        foreach (string condition in new[] { "true", "false", "corrupt", "error" })
+        foreach (var (condition, url) in PlatformMocksBuilderExtensions.ConditionUrls(conditionsPort))
         {
-            brunoVariables["TESTDATA_URL_CONDITION_" + condition.ToUpperInvariant()] = "http://local.altinn.cloud:" + conditionsPort + "/condition/" + condition;
+            brunoVariables["TESTDATA_URL_CONDITION_" + condition.ToUpperInvariant()] = url;
         }
     }
 }

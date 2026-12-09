@@ -32,6 +32,10 @@
 		<AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
 			<_Parameter1>Altinn.Notifications.IntegrationTests</_Parameter1>
 		</AssemblyAttribute>
+
+		<AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+			<_Parameter1>Altinn.Notifications.IntegrationTestsASB</_Parameter1>
+		</AssemblyAttribute>
 	</ItemGroup>
 
 </Project>
