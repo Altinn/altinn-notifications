@@ -163,62 +163,6 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetOrderById_SetsInternalId()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("test"),
-            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-
-        // Act
-        NotificationOrder? actual = await repo.GetOrderById(order.Id, "test");
-
-        // Assert
-        Assert.NotNull(actual);
-        Assert.Equal(order.InternalId, actual.InternalId);
-    }
-
-    [Fact]
-    public async Task GetOrdersBySendersReference_SetsInternalId()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        string sendersReference = $"internal-id-{Guid.NewGuid()}";
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            SendersReference = sendersReference,
-            Created = DateTime.UtcNow,
-            Creator = new("test"),
-            Templates = [new SmsTemplate("Altinn", "This is the body")]
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-
-        // Act
-        List<NotificationOrder> actual = await repo.GetOrdersBySendersReference(sendersReference, "test");
-
-        // Assert
-        NotificationOrder actualOrder = Assert.Single(actual);
-        Assert.Equal(order.InternalId, actualOrder.InternalId);
-    }
-
-    [Fact]
     public async Task GetRetryOrderFunction_ReturnsInternalId()
     {
         // Arrange

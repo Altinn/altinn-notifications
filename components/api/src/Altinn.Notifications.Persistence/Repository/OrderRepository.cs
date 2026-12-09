@@ -43,8 +43,8 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     private readonly NpgsqlDataSource _dataSource = dataSource;
     private readonly ILogger<OrderRepository> _logger = logger;
 
-    private const string _getOrderByIdSql = "select _id, notificationorder from notifications.orders where alternateid=$1 and creatorname=$2";
-    private const string _getOrdersBySendersReferenceSql = "select _id, notificationorder from notifications.orders where sendersreference=$1 and creatorname=$2";
+    private const string _getOrderByIdSql = "select notificationorder from notifications.orders where alternateid=$1 and creatorname=$2";
+    private const string _getOrdersBySendersReferenceSql = "select notificationorder from notifications.orders where sendersreference=$1 and creatorname=$2";
     private const string _insertOrderSql = "select notifications.insertorder_v4($1, $2, $3, $4, $5, $6, $7, $8, $9)"; // (_alternateid, _creatorname, _sendersreference, _created, _requestedsendtime, _notificationorder, _type, _processingstatus, _orderchainid)
     private const string _insertEmailTextSql = "call notifications.insertemailtext($1, $2, $3, $4, $5)"; // (__orderid, _fromaddress, _subject, _body, _contenttype)
     private const string _insertSmsTextSql = "insert into notifications.smstexts(_orderid, sendernumber, body) VALUES ($1, $2, $3)"; // __orderid, _sendernumber, _body
@@ -77,7 +77,6 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
             while (await reader.ReadAsync())
             {
                 order = await reader.GetFieldValueAsync<NotificationOrder>("notificationorder");
-                order.InternalId = reader.GetInt64(reader.GetOrdinal("_id"));
             }
         }
 
@@ -98,7 +97,6 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
             while (await reader.ReadAsync())
             {
                 NotificationOrder notificationOrder = await reader.GetFieldValueAsync<NotificationOrder>("notificationorder");
-                notificationOrder.InternalId = reader.GetInt64(reader.GetOrdinal("_id"));
                 searchResult.Add(notificationOrder);
             }
         }
