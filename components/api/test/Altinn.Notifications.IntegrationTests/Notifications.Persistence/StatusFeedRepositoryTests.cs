@@ -44,10 +44,11 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
     public async Task GetStatusFeed_WithTestCreatorName_ReturnsExpectedResult()
     {
         // Arrange
-        var fakeOrderId = 123;
         var shipmentId = Guid.NewGuid();
-        await InsertTestDataRowForStatusFeed(fakeOrderId, "2025-5-21", shipmentId);
-        _fakeOrderIdsToDelete.Add(fakeOrderId);
+        var orderId = Random.Shared.Next(1000000, int.MaxValue);
+
+        await InsertTestDataRowForStatusFeed(orderId, "2025-5-21", shipmentId);
+        _fakeOrderIdsToDelete.Add(orderId);
 
         StatusFeedRepository statusFeedRepository = (StatusFeedRepository)ServiceUtil
             .GetServices([typeof(IStatusFeedRepository)])
@@ -59,6 +60,7 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
 
         // Assert
         var item = Assert.Single(filteredByShipmentId);
+
         Assert.True(item.SequenceNumber > 0);
         Assert.Equal(ProcessingLifecycle.Order_Completed, item.OrderStatus.Status);
     }
@@ -285,13 +287,13 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
     public async Task GetStatusFeed_NullJsonOrderStatus_ThrowsInvalidOperationException()
     {
         // Arrange
-        int fakeOrderId = 9999;
-        _fakeOrderIdsToDelete.Add(fakeOrderId);
+        int orderId = Random.Shared.Next(1000000, int.MaxValue);
+        _fakeOrderIdsToDelete.Add(orderId);
 
         // Insert a row with JSON 'null' as orderstatus — valid JSONB but deserializes to null
         var sqlInsert = $@"INSERT INTO notifications.statusfeed(
                           orderid, creatorname, created, orderstatus)
-                          VALUES({fakeOrderId}, '{_creatorName}', '2025-01-01', 'null'::jsonb)";
+                          VALUES({orderId}, '{_creatorName}', '2025-01-01', 'null'::jsonb)";
         await PostgreUtil.RunSql(sqlInsert);
 
         StatusFeedRepository sut = (StatusFeedRepository)ServiceUtil
