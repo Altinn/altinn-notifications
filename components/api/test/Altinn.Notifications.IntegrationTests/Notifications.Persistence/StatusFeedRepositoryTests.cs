@@ -290,13 +290,13 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
     {
         // Arrange
         int orderId = Random.Shared.Next(1000000, int.MaxValue);
-        _fakeOrderIdsToDelete.Add(orderId);
 
         // Insert a row with JSON 'null' as orderstatus — valid JSONB but deserializes to null
         var sqlInsert = $@"INSERT INTO notifications.statusfeed(
                           orderid, creatorname, created, orderstatus)
                           VALUES({orderId}, '{_creatorName}', '2025-01-01', 'null'::jsonb)";
         await PostgreUtil.RunSql(sqlInsert);
+        _fakeOrderIdsToDelete.Add(orderId);
 
         StatusFeedRepository sut = (StatusFeedRepository)ServiceUtil
             .GetServices([typeof(IStatusFeedRepository)])
