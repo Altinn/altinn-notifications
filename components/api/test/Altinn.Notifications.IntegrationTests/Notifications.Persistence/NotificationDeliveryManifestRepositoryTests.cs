@@ -169,7 +169,7 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         // Save the order and set its status.
         OrderRepository orderRepository = (OrderRepository)ServiceUtil.GetServices([typeof(IOrderRepository)]).First(i => i.GetType() == typeof(OrderRepository));
         await orderRepository.Create(order);
-        await orderRepository.SetProcessingStatus(orderId, OrderProcessingStatus.Completed);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Completed);
 
         // Add an SMS notification to the order, and set its status.
         SmsNotification smsNotification = new()
@@ -184,7 +184,7 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         };
         SmsNotificationRepository smsRepository = (SmsNotificationRepository)ServiceUtil.GetServices([typeof(ISmsNotificationRepository)])
             .First(i => i.GetType() == typeof(SmsNotificationRepository));
-        await smsRepository.AddNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertSmsNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await smsRepository.UpdateSendStatusAsync(unitOfWork, smsNotificationId, SmsNotificationResultType.Delivered, "80A55089-025B-48AB-AC5D-FB81E92169A4", cancellationToken: TestContext.Current.CancellationToken);
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
@@ -203,7 +203,7 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
 
         EmailNotificationRepository emailRepository = (EmailNotificationRepository)ServiceUtil.GetServices([typeof(IEmailNotificationRepository)])
             .First(i => i.GetType() == typeof(EmailNotificationRepository));
-        await emailRepository.AddNotification(emailNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertEmailNotification(emailNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
         unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await emailRepository.UpdateSendStatusAsync(unitOfWork, emailNotificationId, EmailNotificationResultType.Failed_RecipientReserved, cancellationToken: TestContext.Current.CancellationToken);
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
@@ -364,12 +364,12 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         // Save the order and set its status.
         OrderRepository orderRepository = (OrderRepository)ServiceUtil.GetServices([typeof(IOrderRepository)]).First(i => i.GetType() == typeof(OrderRepository));
         await orderRepository.Create(order);
-        await orderRepository.SetProcessingStatus(orderId, OrderProcessingStatus.Processed);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Processed);
 
         // Add a new SMS notification to the order.
         SmsNotificationRepository smsRepository = (SmsNotificationRepository)ServiceUtil.GetServices([typeof(ISmsNotificationRepository)])
             .First(i => i.GetType() == typeof(SmsNotificationRepository));
-        await smsRepository.AddNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertSmsNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
 
         // Act
         NotificationDeliveryManifestRepository deliveryManifestRepository = (NotificationDeliveryManifestRepository)ServiceUtil.GetServices([typeof(INotificationDeliveryManifestRepository)])
@@ -458,12 +458,12 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         OrderRepository orderRepository = (OrderRepository)ServiceUtil.GetServices([typeof(IOrderRepository)])
             .First(i => i.GetType() == typeof(OrderRepository));
         await orderRepository.Create(notificationOrder);
-        await orderRepository.SetProcessingStatus(orderId, OrderProcessingStatus.Processed);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Processed);
 
         // Add a new Email notification to the order.
         EmailNotificationRepository emailRepository = (EmailNotificationRepository)ServiceUtil.GetServices([typeof(IEmailNotificationRepository)])
             .First(i => i.GetType() == typeof(EmailNotificationRepository));
-        await emailRepository.AddNotification(emailNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertEmailNotification(emailNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
 
         // Act
         NotificationDeliveryManifestRepository deliveryManifestRepository = (NotificationDeliveryManifestRepository)ServiceUtil.GetServices([typeof(INotificationDeliveryManifestRepository)])
@@ -543,12 +543,12 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         OrderRepository orderRepository = (OrderRepository)ServiceUtil.GetServices([typeof(IOrderRepository)])
             .First(i => i.GetType() == typeof(OrderRepository));
         await orderRepository.Create(order);
-        await orderRepository.SetProcessingStatus(orderId, OrderProcessingStatus.Processed);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Processed);
 
         // Add a new SMS notification to the order.
         SmsNotificationRepository smsRepository = (SmsNotificationRepository)ServiceUtil.GetServices([typeof(ISmsNotificationRepository)])
             .First(i => i.GetType() == typeof(SmsNotificationRepository));
-        await smsRepository.AddNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertSmsNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
 
         // Act
         NotificationDeliveryManifestRepository deliveryManifestRepository = (NotificationDeliveryManifestRepository)ServiceUtil.GetServices([typeof(INotificationDeliveryManifestRepository)])
@@ -646,12 +646,12 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         OrderRepository orderRepository = (OrderRepository)ServiceUtil.GetServices([typeof(IOrderRepository)])
             .First(i => i.GetType() == typeof(OrderRepository));
         await orderRepository.Create(order);
-        await orderRepository.SetProcessingStatus(orderId, OrderProcessingStatus.Completed);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Completed);
 
         // Add an Email notification to the order, and set its staus.
         EmailNotificationRepository emailRepository = (EmailNotificationRepository)ServiceUtil.GetServices([typeof(IEmailNotificationRepository)])
             .First(i => i.GetType() == typeof(EmailNotificationRepository));
-        await emailRepository.AddNotification(emailNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertEmailNotification(emailNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await emailRepository.UpdateSendStatusAsync(unitOfWork, emailNotificationId, EmailNotificationResultType.Delivered, cancellationToken: TestContext.Current.CancellationToken);
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
@@ -659,7 +659,7 @@ public sealed class NotificationDeliveryManifestRepositoryTests : IAsyncLifetime
         // Add an SMS notification to the order, and set its status.
         SmsNotificationRepository smsRepository = (SmsNotificationRepository)ServiceUtil.GetServices([typeof(ISmsNotificationRepository)])
             .First(i => i.GetType() == typeof(SmsNotificationRepository));
-        await smsRepository.AddNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
+        await PostgreUtil.InsertSmsNotification(smsNotification, DateTime.UtcNow.AddHours(_notificationExpiryHours));
         unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await smsRepository.UpdateSendStatusAsync(unitOfWork, smsNotificationId, SmsNotificationResultType.Delivered, "FEF0E7BF-686A-4A6A-A9A1-11B788AD7A95", cancellationToken: TestContext.Current.CancellationToken);
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);

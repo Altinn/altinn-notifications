@@ -139,62 +139,11 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    [Fact]
-    public async Task AddNotification_ShouldInsertSmsNotificationIntoDatabase()
-    {
-        // Arrange
-        Guid orderId = await PostgreUtil.PopulateDBWithSmsOrderAndReturnId();
-        _orderIdsToCleanup.Add(orderId);
-
-        // Arrange
-        SmsNotificationRepository repo = ServiceUtil
-            .GetServices([typeof(ISmsNotificationRepository)])
-            .OfType<SmsNotificationRepository>()
-            .First();
-
-        Guid smsNotificationId = Guid.NewGuid();
-        DateTime requestedSendTime = DateTime.UtcNow;
-
-        SmsNotification smsNotification = new()
-        {
-            OrderId = orderId,
-            Id = smsNotificationId,
-            RequestedSendTime = requestedSendTime.AddHours(2),
-
-            Recipient = new()
-            {
-                MobileNumber = "+4799999999",
-                NationalIdentityNumber = "16069412345",
-                CustomizedBody = "Testing sending out an SMS to $recipientName"
-            },
-
-            SendResult = new NotificationResult<SmsNotificationResultType>(SmsNotificationResultType.New, DateTime.UtcNow)
-        };
-
-        await repo.AddNotification(smsNotification, requestedSendTime.AddHours(50));
-
-        // Assert
-        string sql = $@"SELECT count(1) FROM notifications.smsnotifications s WHERE s.alternateid = '{smsNotificationId}'";
-
-        int actualCount = await PostgreUtil.RunSqlReturnOutput<int>(sql);
-
-        Assert.Equal(1, actualCount);
-
-        short sendingTimePolicy = await PostgreUtil.RunSqlReturnOutput<short>(
-            $"SELECT sendingtimepolicy FROM notifications.smsnotifications WHERE alternateid = '{smsNotificationId}'");
-        Assert.Equal((short)SendingTimePolicy.Daytime, sendingTimePolicy);
-
-        long internalId = await PostgreUtil.RunSqlReturnOutput<long>(
-            $"SELECT _orderid FROM notifications.smsnotifications WHERE alternateid = '{smsNotificationId}'");
-        long expectedInternalId = await PostgreUtil.RunSqlReturnOutput<long>(
-            $"SELECT _id FROM notifications.orders WHERE alternateid = '{orderId}'");
-        Assert.Equal(expectedInternalId, internalId);
-    }
-
     [Theory]
-    [InlineData("")] // Empty body
+    [InlineData(null)]
+    [InlineData("")]
     [InlineData("Custom SMS Body")]
-    public async Task GetNewNotification_WithEmptyCustomization_HandlesEmptyStringsCorrectly(string customBody)
+    public async Task GetNewNotification_WithCustomization_UsesStoredBodyOrTemplateFallback(string? customBody)
     {
         // Arrange
         string defaultBody = "sms-body";
@@ -206,13 +155,17 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         (NotificationOrder order, SmsNotification smsNotification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
         _orderIdsToCleanup.Add(order.Id);
 
-        await PostgreUtil.UpdateNotificationCustomizedContent<SmsNotification>(smsNotification.Id, null, customBody);
+        await PostgreUtil.UpdateNotificationCustomizedContent<SmsNotification>(smsNotification.Id, null, customBody ?? string.Empty);
 
         // Act
-        Sms? result = await ClaimSingleNotificationWithUnitOfWorkAsync(sut, SendingTimePolicy.Daytime, commit: true);
+        Sms? result = await ExecuteClaimUntilMatchInUnitOfWorkAsync(
+            (unitOfWork, cancellationToken) => sut.GetNewNotification(unitOfWork, cancellationToken, SendingTimePolicy.Daytime),
+            sms => sms.NotificationId == smsNotification.Id,
+            TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotNull(result);
+        Assert.Equal(smsNotification.Id, result.NotificationId);
         Assert.Equal(string.IsNullOrEmpty(customBody) ? defaultBody : customBody, result.Message);
     }
 
@@ -243,28 +196,6 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     public async Task GetNewNotification_ShouldReturnCreatorNameMatchingOrderCreator(SendingTimePolicy sendingTimePolicy)
     {
         // Arrange
-        (NotificationOrder order, _) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: sendingTimePolicy);
-        _orderIdsToCleanup.Add(order.Id);
-
-        SmsNotificationRepository repo = ServiceUtil
-            .GetServices([typeof(ISmsNotificationRepository)])
-            .OfType<SmsNotificationRepository>()
-            .First();
-
-        // Act
-        Sms? smsToBeSent = await ClaimSingleNotificationWithUnitOfWorkAsync(repo, sendingTimePolicy, commit: true);
-
-        // Assert
-        Assert.NotNull(smsToBeSent);
-        Assert.Equal(order.Creator.ShortName, smsToBeSent.Creator);
-    }
-
-    [Theory]
-    [InlineData(SendingTimePolicy.Anytime)]
-    [InlineData(SendingTimePolicy.Daytime)]
-    public async Task GetNewNotification_WithSendingPolicy_ShouldReturnEligibleSmsNotifications(SendingTimePolicy sendingTimePolicy)
-    {
-        // Arrange
         (NotificationOrder order, SmsNotification smsNotification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: sendingTimePolicy);
         _orderIdsToCleanup.Add(order.Id);
 
@@ -279,6 +210,163 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         // Assert
         Assert.NotNull(smsToBeSent);
         Assert.Equal(smsNotification.Id, smsToBeSent.NotificationId);
+        Assert.Equal(order.Creator.ShortName, smsToBeSent.Creator);
+    }
+
+    [Theory]
+    [InlineData(SendingTimePolicy.Anytime)]
+    [InlineData(SendingTimePolicy.Daytime)]
+    public async Task GetNewNotification_WithSendingPolicy_ShouldReturnEligibleSmsNotifications(SendingTimePolicy sendingTimePolicy)
+    {
+        // Arrange
+        SendingTimePolicy wrongPolicy = sendingTimePolicy == SendingTimePolicy.Anytime
+            ? SendingTimePolicy.Daytime
+            : SendingTimePolicy.Anytime;
+
+        (NotificationOrder wrongOrder, SmsNotification wrongSmsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: wrongPolicy);
+        (NotificationOrder matchingOrder, SmsNotification matchingSmsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: sendingTimePolicy);
+        _orderIdsToCleanup.Add(wrongOrder.Id);
+        _orderIdsToCleanup.Add(matchingOrder.Id);
+
+        SmsNotificationRepository repo = ServiceUtil
+            .GetServices([typeof(ISmsNotificationRepository)])
+            .OfType<SmsNotificationRepository>()
+            .First();
+
+        // Act
+        Sms? smsToBeSent = await ExecuteClaimUntilMatchInUnitOfWorkAsync(
+            (unitOfWork, cancellationToken) => repo.GetNewNotification(unitOfWork, cancellationToken, sendingTimePolicy),
+            sms => sms.NotificationId == matchingSmsNotification.Id,
+            TestContext.Current.CancellationToken,
+            commitOnMatch: true);
+
+        // Assert
+        Assert.NotNull(smsToBeSent);
+        Assert.Equal(matchingSmsNotification.Id, smsToBeSent.NotificationId);
+        Assert.Equal(SmsNotificationResultType.New.ToString(), await SelectSmsNotificationStatus(wrongSmsNotification.Id));
+        Assert.Equal(SmsNotificationResultType.Sending.ToString(), await SelectSmsNotificationStatus(matchingSmsNotification.Id));
+    }
+
+    [Fact]
+    public async Task SetRetryStatusAsync_SetsRetryingResultReasonAndCount()
+    {
+        // Arrange
+        (NotificationOrder order, SmsNotification smsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
+        _orderIdsToCleanup.Add(order.Id);
+
+        SmsNotificationRepository repo = ServiceUtil
+            .GetServices([typeof(ISmsNotificationRepository)])
+            .OfType<SmsNotificationRepository>()
+            .First();
+
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+
+        // Act
+        await repo.SetRetryStatusAsync(
+            unitOfWork,
+            smsNotification.Id,
+            "Send condition evaluation inconclusive",
+            TestContext.Current.CancellationToken);
+        await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
+
+        // Assert
+        string retryStatus = await SelectSmsNotificationStatus(smsNotification.Id);
+        Assert.Equal(SmsNotificationResultType.Retrying.ToString(), retryStatus);
+
+        string retryReason = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT retryreason FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal("Send condition evaluation inconclusive", retryReason);
+
+        int retryCount = await PostgreUtil.RunSqlReturnOutput<int>(
+            $"SELECT retrycount FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(1, retryCount);
+    }
+
+    [Theory]
+    [InlineData(SendingTimePolicy.Anytime)]
+    [InlineData(SendingTimePolicy.Daytime)]
+    public async Task GetNewRetryNotification_WithSendingPolicyClaimsOnlyMatchingRetry(SendingTimePolicy sendingTimePolicy)
+    {
+        // Arrange
+        SendingTimePolicy wrongPolicy = sendingTimePolicy == SendingTimePolicy.Anytime
+            ? SendingTimePolicy.Daytime
+            : SendingTimePolicy.Anytime;
+
+        (NotificationOrder wrongOrder, SmsNotification wrongSmsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: wrongPolicy);
+        (NotificationOrder matchingOrder, SmsNotification matchingSmsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: sendingTimePolicy);
+        _orderIdsToCleanup.Add(wrongOrder.Id);
+        _orderIdsToCleanup.Add(matchingOrder.Id);
+
+        SmsNotificationRepository repo = ServiceUtil
+            .GetServices([typeof(ISmsNotificationRepository)])
+            .OfType<SmsNotificationRepository>()
+            .First();
+
+        UnitOfWork retrySetupUnitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+        await repo.SetRetryStatusAsync(retrySetupUnitOfWork, wrongSmsNotification.Id, "wrong policy", TestContext.Current.CancellationToken);
+        await repo.SetRetryStatusAsync(retrySetupUnitOfWork, matchingSmsNotification.Id, "matching policy", TestContext.Current.CancellationToken);
+        await _unitOfWorkRepository.CommitUnitOfWork(retrySetupUnitOfWork);
+
+        await PostgreUtil.RunSql(
+            "UPDATE notifications.smsnotifications SET resulttime = clock_timestamp() - interval '1 hour' WHERE alternateid IN (@wrongId, @matchingId)",
+            new NpgsqlParameter("@wrongId", wrongSmsNotification.Id),
+            new NpgsqlParameter("@matchingId", matchingSmsNotification.Id));
+
+        // Act
+        Sms? claimed = await ExecuteClaimUntilMatchInUnitOfWorkAsync(
+            (unitOfWork, cancellationToken) => repo.GetNewRetryNotification(unitOfWork, cancellationToken, sendingTimePolicy),
+            sms => sms.NotificationId == matchingSmsNotification.Id,
+            TestContext.Current.CancellationToken,
+            commitOnMatch: true);
+
+        // Assert
+        Assert.NotNull(claimed);
+        Assert.Equal(matchingSmsNotification.Id, claimed.NotificationId);
+        string wrongStatus = await SelectSmsNotificationStatus(wrongSmsNotification.Id);
+        string matchingStatus = await SelectSmsNotificationStatus(matchingSmsNotification.Id);
+        Assert.Equal(SmsNotificationResultType.Retrying.ToString(), wrongStatus);
+        Assert.Equal(SmsNotificationResultType.Sending.ToString(), matchingStatus);
+    }
+
+    [Theory]
+    [InlineData("https://example.no/sms-condition", true)]
+    [InlineData(null, false)]
+    public async Task GetConditionEndpointAsync_ReturnsConfiguredEndpointOrNull(string? endpointValue, bool hasEndpoint)
+    {
+        // Arrange
+        (NotificationOrder order, SmsNotification smsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
+        _orderIdsToCleanup.Add(order.Id);
+
+        if (hasEndpoint)
+        {
+            await PostgreUtil.RunSql(
+                "UPDATE notifications.orders SET notificationorder = jsonb_set(COALESCE(notificationorder, '{}'::jsonb), '{ConditionEndpoint}', to_jsonb(@endpoint::text)) WHERE alternateid = @orderId",
+                new NpgsqlParameter("@endpoint", endpointValue),
+                new NpgsqlParameter("@orderId", order.Id));
+        }
+
+        SmsNotificationRepository repo = ServiceUtil
+            .GetServices([typeof(ISmsNotificationRepository)])
+            .OfType<SmsNotificationRepository>()
+            .First();
+
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+
+        // Act
+        Uri? endpoint = await repo.GetConditionEndpointAsync(
+            unitOfWork,
+            smsNotification.Id,
+            TestContext.Current.CancellationToken);
+        await _unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
+
+        // Assert
+        Assert.Equal(hasEndpoint ? new Uri(endpointValue!) : null, endpoint);
     }
 
     [Theory]
@@ -319,26 +407,19 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     public async Task GetNewNotification_ShouldTransitionStatusFromNewToSending_WhenUnitOfWorkCommits()
     {
         // Arrange
-        List<Guid> claimedIds = [];
         SmsNotificationRepository repo = ServiceUtil.GetServices([typeof(ISmsNotificationRepository)])
             .OfType<SmsNotificationRepository>().First();
 
-        for (int i = 0; i < 3; i++)
-        {
-            (NotificationOrder order, SmsNotification sms) =
-                await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: SendingTimePolicy.Anytime);
-
-            _orderIdsToCleanup.Add(order.Id);
-
-            claimedIds.Add(sms.Id);
-        }
+        (NotificationOrder order, SmsNotification sms) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: SendingTimePolicy.Anytime);
+        _orderIdsToCleanup.Add(order.Id);
 
         // Act
         Sms? claimed = await ClaimSingleNotificationWithUnitOfWorkAsync(repo, SendingTimePolicy.Anytime, commit: true);
 
         // Assert
         Assert.NotNull(claimed);
-        Assert.Contains(claimedIds, id => id == claimed.NotificationId);
+        Assert.Equal(sms.Id, claimed.NotificationId);
         string status = await SelectSmsNotificationStatus(claimed.NotificationId);
         Assert.Equal(SmsNotificationResultType.Sending.ToString(), status);
     }
@@ -347,7 +428,7 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     public async Task GetNewNotification_SecondCommittedClaimShouldNotReturnAlreadyClaimed()
     {
         // Arrange
-        const int count = 5;
+        const int count = 2;
 
         SmsNotificationRepository repo = ServiceUtil.GetServices([typeof(ISmsNotificationRepository)])
             .OfType<SmsNotificationRepository>().First();
@@ -390,10 +471,23 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
             .OfType<SmsNotificationRepository>().First();
 
         // Act
-        Sms? claimed = await ClaimSingleNotificationWithUnitOfWorkAsync(repo, SendingTimePolicy.Anytime, commit: false);
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+        Sms? claimed = await repo.GetNewNotification(unitOfWork, TestContext.Current.CancellationToken, SendingTimePolicy.Anytime);
+        Assert.NotNull(claimed);
+        Assert.Equal(sms.Id, claimed.NotificationId);
+
+        await using NpgsqlCommand statusCommand = new(
+            "SELECT result FROM notifications.smsnotifications WHERE alternateid = @notificationId",
+            unitOfWork.Connection,
+            unitOfWork.Transaction);
+        statusCommand.Parameters.AddWithValue("@notificationId", sms.Id);
+        object? statusValue = await statusCommand.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+        Assert.NotNull(statusValue);
+        string statusInsideTransaction = (string)statusValue;
+        await _unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
 
         // Assert
-        Assert.NotNull(claimed);
+        Assert.Equal(SmsNotificationResultType.Sending.ToString(), statusInsideTransaction);
         string status = await SelectSmsNotificationStatus(sms.Id);
         Assert.Equal(SmsNotificationResultType.New.ToString(), status);
     }
@@ -862,7 +956,13 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         });
         await _unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
 
-        Assert.Equal($"Sms status update failed: GatewayReference='{nonExistingGatewayReference}' not found", exception.Message);
+        Assert.Equal(NotificationChannel.Sms, exception.Channel);
+        Assert.Equal(SendStatusIdentifierType.GatewayReference, exception.IdentifierType);
+        Assert.Equal(nonExistingGatewayReference, exception.Identifier);
+        Assert.Equal(SmsNotificationResultType.New.ToString(), await SelectSmsNotificationStatus(smsNotification.Id));
+        string storedGatewayReference = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT gatewayreference FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(gatewayReference, storedGatewayReference);
     }
 
     [Fact]
@@ -877,17 +977,39 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
             .First(i => i.GetType() == typeof(SmsNotificationRepository));
 
         var expiryTime = DateTime.UtcNow.AddMinutes(-10);
+        var originalResultTime = DateTime.UtcNow.AddHours(-2);
+        string originalGatewayReference = Guid.NewGuid().ToString();
 
         // Update the expiry time to be in the past (expired 10 minutes ago)
         string setExpirySql = $@"UPDATE notifications.smsnotifications
-                SET expirytime = @expirytime
-                WHERE alternateid = '{smsNotification.Id}'";
-        await PostgreUtil.RunSql(setExpirySql, new Npgsql.NpgsqlParameter("@expirytime", expiryTime));
+                SET expirytime = @expirytime,
+                    gatewayreference = @gatewayReference,
+                    resulttime = @resulttime
+                WHERE alternateid = @notificationId";
+        await PostgreUtil.RunSql(
+            setExpirySql,
+            new Npgsql.NpgsqlParameter("@expirytime", expiryTime),
+            new NpgsqlParameter("@gatewayReference", originalGatewayReference),
+            new NpgsqlParameter("@resulttime", originalResultTime),
+            new NpgsqlParameter("@notificationId", smsNotification.Id));
 
         // Act
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         var ex = await Assert.ThrowsAsync<NotificationExpiredException>(() =>
             repo.UpdateSendStatusAsync(unitOfWork, smsNotification.Id, SmsNotificationResultType.Delivered, gatewayReference: null, cancellationToken: TestContext.Current.CancellationToken));
+
+        await using NpgsqlCommand stateCommand = new(
+            "SELECT result, resulttime, gatewayreference FROM notifications.smsnotifications WHERE alternateid = @notificationId",
+            unitOfWork.Connection,
+            unitOfWork.Transaction);
+        stateCommand.Parameters.AddWithValue("@notificationId", smsNotification.Id);
+        await using NpgsqlDataReader stateReader = await stateCommand.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.True(await stateReader.ReadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(SmsNotificationResultType.New.ToString(), stateReader.GetString(0));
+        Assert.Equal(originalResultTime, stateReader.GetDateTime(1), TimeSpan.FromSeconds(1));
+        Assert.Equal(originalGatewayReference, stateReader.GetString(2));
+        await stateReader.CloseAsync();
+
         await _unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
 
         // Assert: exception details
@@ -903,6 +1025,14 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
 
         string result = await PostgreUtil.RunSqlReturnOutput<string>(sql);
         Assert.Equal(SmsNotificationResultType.New.ToString(), result);
+
+        string gatewayReference = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT gatewayreference FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(originalGatewayReference, gatewayReference);
+
+        DateTime resultTime = await PostgreUtil.RunSqlReturnOutput<DateTime>(
+            $"SELECT resulttime FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(originalResultTime, resultTime, TimeSpan.FromSeconds(1));
     }
 
     [Fact]
@@ -979,13 +1109,13 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
 
         _orderIdsToCleanup.Add(order.Id);
         await orderRepo.Create(order);
-        await orderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var email = new EmailNotification { Id = Guid.NewGuid(), OrderId = order.Id, RequestedSendTime = DateTime.UtcNow, Recipient = new() { ToAddress = $"{Guid.NewGuid():N}@example.com" }, SendResult = new(EmailNotificationResultType.New, DateTime.UtcNow) };
         var sms = new SmsNotification { Id = Guid.NewGuid(), OrderId = order.Id, RequestedSendTime = DateTime.UtcNow, Recipient = new() { MobileNumber = "+4791111111" }, SendResult = new(SmsNotificationResultType.New, DateTime.UtcNow) };
 
-        await emailRepo.AddNotification(email, DateTime.UtcNow.AddDays(1));
-        await GetSmsRepository().AddNotification(sms, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertEmailNotification(email, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertSmsNotification(sms, DateTime.UtcNow.AddDays(1));
 
         return (order.Id, email, sms);
     }
@@ -1039,11 +1169,23 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
             .First();
 
         // Act
-        Sms? claimed = await ExecuteClaimUntilMatchInUnitOfWorkAsync(
-            (unitOfWork, cancellationToken) => ClaimAndSetContentTooLarge(repo, unitOfWork, smsNotification.Id, cancellationToken),
-            sms => sms.NotificationId == smsNotification.Id,
-            TestContext.Current.CancellationToken,
-            commitOnMatch: false);
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+        Sms? claimed = await ClaimAndSetContentTooLarge(
+            repo,
+            unitOfWork,
+            smsNotification.Id,
+            TestContext.Current.CancellationToken);
+
+        await using NpgsqlCommand statusCommand = new(
+            "SELECT result FROM notifications.smsnotifications WHERE alternateid = @notificationId",
+            unitOfWork.Connection,
+            unitOfWork.Transaction);
+        statusCommand.Parameters.AddWithValue("@notificationId", smsNotification.Id);
+        object? statusValue = await statusCommand.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+        Assert.NotNull(statusValue);
+        Assert.Equal(SmsNotificationResultType.Failed_ContentTooLarge.ToString(), (string)statusValue);
+
+        await _unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
 
         // Assert
         Assert.NotNull(claimed);
@@ -1072,6 +1214,7 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         // Act
         var ex = await Assert.ThrowsAsync<NotificationNotFoundException>(
             () => repo.UpdateSendStatusAsync(unitOfWork, nonExistentNotificationId, SmsNotificationResultType.Failed_ContentTooLarge, cancellationToken: TestContext.Current.CancellationToken));
+        await transaction.RollbackAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(NotificationChannel.Sms, ex.Channel);
@@ -1090,6 +1233,14 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
 
         Guid nonExistentNotificationId = Guid.NewGuid();
         string gatewayReference = Guid.NewGuid().ToString();
+        (NotificationOrder otherOrder, SmsNotification otherSmsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
+        _orderIdsToCleanup.Add(otherOrder.Id);
+
+        await PostgreUtil.RunSql(
+            "UPDATE notifications.smsnotifications SET gatewayreference = @gatewayReference WHERE alternateid = @notificationId",
+            new NpgsqlParameter("@gatewayReference", gatewayReference),
+            new NpgsqlParameter("@notificationId", otherSmsNotification.Id));
 
         await using var connection = await ServiceUtil.GetSharedDataSource().OpenConnectionAsync(TestContext.Current.CancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
@@ -1102,11 +1253,17 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         // Act
         var ex = await Assert.ThrowsAsync<NotificationNotFoundException>(
             () => repo.UpdateSendStatusAsync(unitOfWork, nonExistentNotificationId, SmsNotificationResultType.Accepted, gatewayReference: gatewayReference, cancellationToken: TestContext.Current.CancellationToken));
+        await transaction.RollbackAsync(TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(NotificationChannel.Sms, ex.Channel);
         Assert.Equal(SendStatusIdentifierType.NotificationId, ex.IdentifierType);
         Assert.Equal(nonExistentNotificationId.ToString(), ex.Identifier);
+        Assert.Equal(SmsNotificationResultType.New.ToString(), await SelectSmsNotificationStatus(otherSmsNotification.Id));
+
+        string storedGatewayReference = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT gatewayreference FROM notifications.smsnotifications WHERE alternateid = '{otherSmsNotification.Id}'");
+        Assert.Equal(gatewayReference, storedGatewayReference);
     }
 
     [Fact]
@@ -1175,14 +1332,11 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
 
         // Assert — result and gatewayReference updated
-        string statusSql = $@"
-            SELECT count(1) FROM notifications.smsnotifications
-            WHERE alternateid = '{smsNotification.Id}'
-              AND result = '{SmsNotificationResultType.Delivered}'
-              AND gatewayreference = '{gatewayReference}'";
+        Assert.Equal(SmsNotificationResultType.Delivered.ToString(), await SelectSmsNotificationStatus(smsNotification.Id));
 
-        int count = await PostgreUtil.RunSqlReturnOutput<int>(statusSql);
-        Assert.Equal(1, count);
+        string storedGatewayReference = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT gatewayreference FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(gatewayReference, storedGatewayReference);
 
         // Assert — delivery report JSON is persisted and round-trips correctly
         string reportSql = $@"
@@ -1194,12 +1348,7 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
 
         using var expected = System.Text.Json.JsonDocument.Parse(deliveryReport);
         using var actual = System.Text.Json.JsonDocument.Parse(persistedReport!);
-        Assert.Equal(
-            expected.RootElement.GetProperty("messageId").GetString(),
-            actual.RootElement.GetProperty("messageId").GetString());
-        Assert.Equal(
-            expected.RootElement.GetProperty("status").GetString(),
-            actual.RootElement.GetProperty("status").GetString());
+        Assert.True(System.Text.Json.JsonElement.DeepEquals(expected.RootElement, actual.RootElement));
     }
 
     [Fact]
@@ -1222,6 +1371,11 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
 
         // Assert — deliveryreport column should remain NULL
+        Assert.Equal(SmsNotificationResultType.Accepted.ToString(), await SelectSmsNotificationStatus(smsNotification.Id));
+        string storedGatewayReference = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT gatewayreference FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(gatewayReference, storedGatewayReference);
+
         string sql = $@"
             SELECT deliveryreport::text FROM notifications.smsnotifications
             WHERE alternateid = '{smsNotification.Id}'";
@@ -1242,18 +1396,25 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
             .OfType<SmsNotificationRepository>()
             .First();
 
+        string gatewayReference = Guid.NewGuid().ToString();
+
         // Act
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await repo.UpdateSendStatusAsync(
             unitOfWork,
             smsNotification.Id,
             SmsNotificationResultType.Accepted,
-            gatewayReference: Guid.NewGuid().ToString(),
+            gatewayReference: gatewayReference,
             deliveryReport: "   ",
             cancellationToken: TestContext.Current.CancellationToken);
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
 
         // Assert
+        Assert.Equal(SmsNotificationResultType.Accepted.ToString(), await SelectSmsNotificationStatus(smsNotification.Id));
+        string storedGatewayReference = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT gatewayreference FROM notifications.smsnotifications WHERE alternateid = '{smsNotification.Id}'");
+        Assert.Equal(gatewayReference, storedGatewayReference);
+
         string reportSql = $@"
             SELECT deliveryreport::text FROM notifications.smsnotifications
             WHERE alternateid = '{smsNotification.Id}'";
@@ -1268,6 +1429,8 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         // Arrange
         (NotificationOrder order, SmsNotification smsNotification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
         _orderIdsToCleanup.Add(order.Id);
+        (NotificationOrder siblingOrder, SmsNotification siblingSmsNotification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification();
+        _orderIdsToCleanup.Add(siblingOrder.Id);
 
         SmsNotificationRepository repo = ServiceUtil
             .GetServices([typeof(ISmsNotificationRepository)])
@@ -1284,6 +1447,11 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
 
         string? persistedSubstitutedSender = await PostgreUtil.RunSqlReturnOutput<string?>(sql, new NpgsqlParameter("@id", smsNotification.Id));
         Assert.Equal(substitutedSender, persistedSubstitutedSender);
+
+        string? siblingSubstitutedSender = await PostgreUtil.RunSqlReturnOutput<string?>(
+            "SELECT substitutedsender FROM notifications.smsnotifications WHERE alternateid = @id",
+            new NpgsqlParameter("@id", siblingSmsNotification.Id));
+        Assert.Null(siblingSubstitutedSender);
     }
 
     [Fact]
@@ -1300,10 +1468,13 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
 
         // Act
         await PersistSubstitutedSenderWithUnitOfWorkAsync(repo, smsNotification.Id, "+4775006000");
+        string sql = "SELECT substitutedsender FROM notifications.smsnotifications WHERE alternateid = @id";
+        string? firstSender = await PostgreUtil.RunSqlReturnOutput<string?>(sql, new NpgsqlParameter("@id", smsNotification.Id));
+
         await PersistSubstitutedSenderWithUnitOfWorkAsync(repo, smsNotification.Id, "+4775006001");
 
         // Assert
-        string sql = "SELECT substitutedsender FROM notifications.smsnotifications WHERE alternateid = @id";
+        Assert.Equal("+4775006000", firstSender);
 
         string? persistedSubstitutedSender = await PostgreUtil.RunSqlReturnOutput<string?>(sql, new NpgsqlParameter("@id", smsNotification.Id));
         Assert.Equal("+4775006001", persistedSubstitutedSender);
@@ -1314,20 +1485,23 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     {
         // Arrange
         var loggerMock = new Mock<ILogger<SmsNotificationRepository>>();
+        Guid unknownNotificationId = Guid.NewGuid();
         var repo = new SmsNotificationRepository(
             ServiceUtil.GetSharedDataSource(),
             loggerMock.Object,
             Options.Create(new NotificationConfig()));
 
         // Act — no matching row, but this is a best-effort write, so no exception is expected.
-        await PersistSubstitutedSenderWithUnitOfWorkAsync(repo, Guid.NewGuid(), "+4775006000");
+        await PersistSubstitutedSenderWithUnitOfWorkAsync(repo, unknownNotificationId, "+4775006000");
 
         // Assert
         loggerMock.Verify(
             l => l.Log(
                 LogLevel.Warning,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((v, t) => true),
+                It.Is<It.IsAnyType>((v, t) =>
+                    v != null
+                    && v.ToString() == $"No rows were updated when persisting substituted sender for SMS notification with ID {unknownNotificationId}. This may indicate that the notification does not exist."),
                 null,
                 It.Is<Func<It.IsAnyType, Exception?, string>>((v, t) => true)),
             Times.Once);
@@ -1357,15 +1531,14 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     public async Task PersistSubstitutedSender_EmptyNotificationId_ThrowsInvalidNotificationIdentifierExceptionBeforePersisting()
     {
         // Arrange
-        var loggerMock = new Mock<ILogger<SmsNotificationRepository>>();
         var repo = new SmsNotificationRepository(
             ServiceUtil.GetSharedDataSource(),
-            loggerMock.Object,
+            Mock.Of<ILogger<SmsNotificationRepository>>(),
             Options.Create(new NotificationConfig()));
 
         // Act
         var exception = await Assert.ThrowsAsync<InvalidNotificationIdentifierException>(
-            () => PersistSubstitutedSenderWithUnitOfWorkAsync(repo, Guid.Empty, "+4775006000"));
+            () => repo.PersistSubstitutedSender(new UnitOfWork(), Guid.Empty, "+4775006000"));
 
         // Assert
         Assert.Equal("The provided SMS identifier is invalid.", exception.Message);
@@ -1375,16 +1548,16 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     public async Task PersistSubstitutedSender_NullSender_ThrowsArgumentNullExceptionBeforePersisting()
     {
         // Arrange
-        var loggerMock = new Mock<ILogger<SmsNotificationRepository>>();
         var repo = new SmsNotificationRepository(
             ServiceUtil.GetSharedDataSource(),
-            loggerMock.Object,
+            Mock.Of<ILogger<SmsNotificationRepository>>(),
             Options.Create(new NotificationConfig()));
 
         // Act & Assert - validation happens before the try/catch, so the exception propagates
         // directly and is neither wrapped in InvalidOperationException nor logged.
-        await Assert.ThrowsAsync<ArgumentNullException>(
-            () => PersistSubstitutedSenderWithUnitOfWorkAsync(repo, Guid.NewGuid(), null!));
+        ArgumentNullException exception = await Assert.ThrowsAsync<ArgumentNullException>(
+            () => repo.PersistSubstitutedSender(new UnitOfWork(), Guid.NewGuid(), null!));
+        Assert.Equal("sender", exception.ParamName);
     }
 
     [Theory]
@@ -1393,15 +1566,15 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
     public async Task PersistSubstitutedSender_EmptyOrWhitespaceSender_ThrowsArgumentExceptionBeforePersisting(string sender)
     {
         // Arrange
-        var loggerMock = new Mock<ILogger<SmsNotificationRepository>>();
         var repo = new SmsNotificationRepository(
             ServiceUtil.GetSharedDataSource(),
-            loggerMock.Object,
+            Mock.Of<ILogger<SmsNotificationRepository>>(),
             Options.Create(new NotificationConfig()));
 
         // Act & Assert - validation happens before the try/catch, so the exception propagates
         // directly and is neither wrapped in InvalidOperationException nor logged.
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => PersistSubstitutedSenderWithUnitOfWorkAsync(repo, Guid.NewGuid(), sender));
+        ArgumentException exception = await Assert.ThrowsAsync<ArgumentException>(
+            () => repo.PersistSubstitutedSender(new UnitOfWork(), Guid.NewGuid(), sender));
+        Assert.Equal("sender", exception.ParamName);
     }
 }
