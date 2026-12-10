@@ -29,6 +29,11 @@ public static class PlatformMocksBuilderExtensions
     ];
 
     /// <summary>
+    /// The condition mock's answers, each on <c>/condition/{answer}</c>.
+    /// </summary>
+    private static readonly string[] _conditions = ["true", "false", "corrupt", "error"];
+
+    /// <summary>
     /// Adds the platform mocks as a child of the test harness control panel. Each system can be turned off or moved to another port
     /// with <c>&lt;system&gt;:Enabled</c> and <c>&lt;system&gt;:Port</c> in <paramref name="settings"/>.
     /// </summary>
@@ -57,15 +62,28 @@ public static class PlatformMocksBuilderExtensions
 
         if (systems.Single(s => s.Name == "Conditions") is { Enabled: true } conditions)
         {
-            // The API only accepts condition URLs with a top-level domain, so the URLs to put in orders use local.altinn.cloud, which resolves to 127.0.0.1.
-            // They stay http until the mock can serve https with a trusted certificate: remove the NOSONAR then (#2043).
-            foreach (string condition in new[] { "true", "false", "corrupt", "error" })
+            foreach (var (condition, url) in ConditionUrls(conditions.Port))
             {
-                mocks.WithUrl("http://local.altinn.cloud:" + conditions.Port + "/condition/" + condition, "Condition " + condition); // NOSONAR: local mock on loopback, see #2043
+                mocks.WithUrl(url, "Condition " + condition);
             }
         }
 
         return mocks;
+    }
+
+    /// <summary>
+    /// The URLs to put in orders as <c>conditionEndpoint</c>, by the condition mock's answer: <c>true</c>, <c>false</c>,
+    /// <c>corrupt</c> and <c>error</c>.
+    /// </summary>
+    /// <remarks>
+    /// The API only accepts condition URLs with a top-level domain, so not <c>localhost</c>. <c>conditions.dev.localhost</c> has one,
+    /// .NET resolves it to loopback by itself (RFC 6761), and the ASP.NET Core development certificate the mock serves covers it.
+    /// </remarks>
+    /// <param name="port">The condition mock's port.</param>
+    public static IReadOnlyDictionary<string, string> ConditionUrls(int port)
+    {
+        string baseUrl = new UriBuilder(Uri.UriSchemeHttps, "conditions.dev.localhost", port, "condition/").Uri.AbsoluteUri;
+        return _conditions.ToDictionary(condition => condition, condition => baseUrl + condition);
     }
 
     /// <summary>

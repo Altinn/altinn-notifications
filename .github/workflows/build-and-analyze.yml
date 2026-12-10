@@ -588,10 +588,14 @@ jobs:
       - name: Run SonarCloud analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR_BRANCH: ${{ github.event_name == 'pull_request' && github.head_ref || '' }}
           PR_BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+          PR_KEY: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
         run: |
           sonar_args=()
           if [[ -n "$PR_BASE_REF" ]]; then
+            sonar_args+=(/d:sonar.pullrequest.key="$PR_KEY")
+            sonar_args+=(/d:sonar.pullrequest.branch="$PR_BRANCH")
             sonar_args+=(/d:sonar.pullrequest.base="$PR_BASE_REF")
           fi
 
