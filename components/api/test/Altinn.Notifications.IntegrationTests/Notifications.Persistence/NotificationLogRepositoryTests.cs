@@ -946,7 +946,7 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
 
         _orderIdsToCleanup.Add(order.Id);
         await orderRepo.Create(order);
-        await orderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         return order.Id;
     }
@@ -966,7 +966,7 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
             SendResult = new(result, DateTime.UtcNow)
         };
 
-        await emailRepo.AddNotification(notification, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertEmailNotification(notification, DateTime.UtcNow.AddDays(1));
         return notification;
     }
 
@@ -985,7 +985,7 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
             SendResult = new(result, DateTime.UtcNow)
         };
 
-        await smsRepo.AddNotification(notification, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertSmsNotification(notification, DateTime.UtcNow.AddDays(1));
         return notification;
     }
 
@@ -1108,17 +1108,13 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
             null,
             TestContext.Current.CancellationToken);
 
-        await orderRepository.SetProcessingStatus(
-            orderId,
-            OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Processing);
 
         SmsNotificationRepository smsNotificationRepository = (SmsNotificationRepository)ServiceUtil
             .GetServices([typeof(ISmsNotificationRepository)])
             .First(i => i.GetType() == typeof(SmsNotificationRepository));
 
-        await smsNotificationRepository.AddNotification(
-            smsNotification,
-            DateTime.UtcNow.AddDays(2));
+        await PostgreUtil.InsertSmsNotification(smsNotification, DateTime.UtcNow.AddDays(2));
 
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await smsNotificationRepository.UpdateSendStatusAsync(
@@ -1224,17 +1220,13 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
             null,
             TestContext.Current.CancellationToken);
 
-        await orderRepository.SetProcessingStatus(
-            orderId,
-            OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Processing);
 
         EmailNotificationRepository emailNotificationRepository = (EmailNotificationRepository)ServiceUtil
             .GetServices([typeof(IEmailNotificationRepository)])
             .First(i => i.GetType() == typeof(EmailNotificationRepository));
 
-        await emailNotificationRepository.AddNotification(
-            emailNotification,
-            DateTime.UtcNow.AddDays(2));
+        await PostgreUtil.InsertEmailNotification(emailNotification, DateTime.UtcNow.AddDays(2));
 
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
         await emailNotificationRepository.UpdateSendStatusAsync(

@@ -1,5 +1,3 @@
-using System.Reflection;
-
 using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models;
@@ -48,42 +46,6 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         await PostgreUtil.DeleteOrdersByAlternateIds(_orderIdsToDelete);
         await PostgreUtil.DeleteOrdersChainByOrderIds(_orderChainIdsToDelete);
-    }
-
-    [Fact]
-    public async Task AddNotification()
-    {
-        // Arrange
-        Guid orderId = await PostgreUtil.PopulateDBWithEmailOrderAndReturnId();
-        _orderIdsToDelete.Add(orderId);
-
-        EmailNotificationRepository repo = (EmailNotificationRepository)ServiceUtil
-            .GetServices(new List<Type>() { typeof(IEmailNotificationRepository) })
-            .First(i => i.GetType() == typeof(EmailNotificationRepository));
-
-        Guid notificationId = Guid.NewGuid();
-        EmailNotification emailNotification = new()
-        {
-            Id = notificationId,
-            OrderId = orderId,
-            RequestedSendTime = DateTime.UtcNow,
-            Recipient = new()
-            {
-                NationalIdentityNumber = "16069412345",
-                ToAddress = "test@email.com"
-            }
-        };
-
-        await repo.AddNotification(emailNotification, DateTime.UtcNow);
-
-        // Assert
-        string sql = $@"SELECT total_attachment_size_bytes 
-              FROM notifications.emailnotifications o
-              WHERE o.alternateid = '{notificationId}'";
-
-        long actualSize = await PostgreUtil.RunSqlReturnOutput<long>(sql);
-
-        Assert.Equal(0L, actualSize);
     }
 
     [Fact]
@@ -148,9 +110,19 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
             email => email.NotificationId == emailNotification.Id,
             TestContext.Current.CancellationToken,
             maxAttempts: 200);
+        string statusAfterExcludedClaim = await SelectEmailNotificationStatus(emailNotification.Id);
+
+        Email? emailToBeSentWithMatchingPolicy = await ExecuteClaimUntilMatchInUnitOfWork(
+            (unitOfWork, cancellationToken) => repo.GetNewNotificationAsync(unitOfWork, cancellationToken, orderPolicy),
+            email => email.NotificationId == emailNotification.Id,
+            TestContext.Current.CancellationToken,
+            maxAttempts: 200);
 
         // Assert
         Assert.Null(emailToBeSent);
+        Assert.Equal(EmailNotificationResultType.New.ToString(), statusAfterExcludedClaim);
+        Assert.NotNull(emailToBeSentWithMatchingPolicy);
+        Assert.Equal(emailNotification.Id, emailToBeSentWithMatchingPolicy.NotificationId);
     }
 
     [Fact]
@@ -174,53 +146,13 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
             email => email.NotificationId == emailNotification.Id,
             TestContext.Current.CancellationToken,
             maxAttempts: 200);
+        string statusAfterDaytimeClaim = await SelectEmailNotificationStatus(emailNotification.Id);
 
         // Assert
         Assert.Null(daytimeEmail);
+        Assert.Equal(EmailNotificationResultType.New.ToString(), statusAfterDaytimeClaim);
         Assert.NotNull(anytimeEmail);
         Assert.Equal(emailNotification.Id, anytimeEmail.NotificationId);
-    }
-
-    [Theory]
-    [InlineData(SendingTimePolicy.Anytime, 1)]
-    [InlineData(SendingTimePolicy.Daytime, 2)]
-    [InlineData(null, 1)]
-    public async Task AddNotification_StoresEmailSendingTimePolicyOfOrderOnNotification(SendingTimePolicy? emailSendingTimePolicy, int expectedValue)
-    {
-        // Arrange
-        (NotificationOrder order, EmailNotification emailNotification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(emailSendingTimePolicy: emailSendingTimePolicy);
-        _orderIdsToDelete.Add(order.Id);
-
-        // Act
-        int actual = await PostgreUtil.RunSqlReturnOutput<int>($"SELECT sendingtimepolicy FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
-
-        // Assert
-        Assert.Equal(expectedValue, actual);
-
-        bool isComposed = await PostgreUtil.RunSqlReturnOutput<bool>($"SELECT iscomposed FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
-        Assert.Equal(order.Type == OrderType.Composed, isComposed);
-
-        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
-        long expectedInternalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _id FROM notifications.orders WHERE alternateid = '{order.Id}'");
-        Assert.Equal(expectedInternalId, internalId);
-    }
-
-    [Theory]
-    [InlineData(SendingTimePolicy.Daytime, SendingTimePolicy.Anytime, 1)]
-    [InlineData(SendingTimePolicy.Anytime, SendingTimePolicy.Daytime, 2)]
-    public async Task AddNotification_IgnoresSmsSendingTimePolicyOfOrder(SendingTimePolicy smsSendingTimePolicy, SendingTimePolicy emailSendingTimePolicy, int expectedValue)
-    {
-        // Arrange
-        (NotificationOrder order, EmailNotification emailNotification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(
-            emailSendingTimePolicy: emailSendingTimePolicy,
-            smsSendingTimePolicy: smsSendingTimePolicy);
-        _orderIdsToDelete.Add(order.Id);
-
-        // Act
-        int actual = await PostgreUtil.RunSqlReturnOutput<int>($"SELECT sendingtimepolicy FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
-
-        // Assert
-        Assert.Equal(expectedValue, actual);
     }
 
     [Theory]
@@ -460,7 +392,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
             }
         };
 
-        await repo.AddNotification(nonExpiredNotification, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertEmailNotification(nonExpiredNotification, DateTime.UtcNow.AddDays(1));
 
         await PostgreUtil.RunSql($@"
             UPDATE notifications.emailnotifications
@@ -483,6 +415,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         // Assert
         Assert.Null(claimedNotification);
+        Assert.Equal(EmailNotificationResultType.New.ToString(), await SelectEmailNotificationStatus(emailNotification.Id));
         Assert.NotNull(claimedNonExpiredNotification);
         Assert.Equal(nonExpiredNotification.Id, claimedNonExpiredNotification.NotificationId);
     }
@@ -605,7 +538,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await orderRepo.Create(order);
-        await orderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var notifications = new List<EmailNotification>
         {
@@ -616,7 +549,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         foreach (var notification in notifications)
         {
-            await sut.AddNotification(notification, DateTime.UtcNow.AddDays(1));
+            await PostgreUtil.InsertEmailNotification(notification, DateTime.UtcNow.AddDays(1));
         }
 
         // Act — deliver two of the three; the order must not complete yet since one recipient is still pending
@@ -908,7 +841,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
         };
 
         // Add notification with expiry time in the past (expired 10 minutes ago)
-        await repo.AddNotification(notification, DateTime.UtcNow.AddMinutes(-10));
+        await PostgreUtil.InsertEmailNotification(notification, DateTime.UtcNow.AddMinutes(-10));
 
         // Act
         UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
@@ -1079,84 +1012,6 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task InsertOrderStatusCompletedOrder_ValidAlternateId_InsertsStatusFeedOnly()
-    {
-        // Arrange
-        (NotificationOrder order, EmailNotification emailNotification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(simulateConsumers: true, simulateCronJob: true, resultType: EmailNotificationResultType.Delivered);
-        _orderIdsToDelete.Add(order.Id);
-
-        EmailNotificationRepository repo = (EmailNotificationRepository)ServiceUtil
-            .GetServices([typeof(IEmailNotificationRepository)])
-            .First(i => i.GetType() == typeof(EmailNotificationRepository));
-
-        NpgsqlDataSource dataSource = (NpgsqlDataSource)ServiceUtil.GetServices([typeof(NpgsqlDataSource)])[0]!;
-        await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-
-        // Act - alternateId is the notification ID, not the order ID
-        var method = typeof(NotificationRepositoryBase).GetMethod("InsertOrderStatusCompletedOrder", BindingFlags.NonPublic | BindingFlags.Instance);
-        var task = (Task)method!.Invoke(repo, [connection, transaction, emailNotification.Id])!;
-        await task;
-        await transaction.CommitAsync(TestContext.Current.CancellationToken);
-
-        // Assert - status feed is written; logging is done per notification by LogFinalNotificationResult
-        int statusFeedCount = await PostgreUtil.SelectStatusFeedEntryCount(order.Id);
-        Assert.Equal(1, statusFeedCount);
-
-        int notificationLogCount = await PostgreUtil.SelectNotificationLogEntryCount(order.Id);
-        Assert.Equal(0, notificationLogCount);
-    }
-
-    [Fact]
-    public async Task InsertOrderStatusCompletedOrder_CalledTwiceForSameAlternateId_SecondCallIsIdempotentNoOp()
-    {
-        // Arrange
-        (NotificationOrder order, EmailNotification emailNotification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(simulateConsumers: true, simulateCronJob: true);
-        _orderIdsToDelete.Add(order.Id);
-
-        EmailNotificationRepository repo = (EmailNotificationRepository)ServiceUtil
-            .GetServices([typeof(IEmailNotificationRepository)])
-            .First(i => i.GetType() == typeof(EmailNotificationRepository));
-
-        NpgsqlDataSource dataSource = (NpgsqlDataSource)ServiceUtil.GetServices([typeof(NpgsqlDataSource)])[0]!;
-        await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-
-        var method = typeof(NotificationRepositoryBase).GetMethod("InsertOrderStatusCompletedOrder", BindingFlags.NonPublic | BindingFlags.Instance);
-
-        // Act - call twice for the same alternateId within the same transaction, simulating the order being processed more than once
-        await (Task)method!.Invoke(repo, [connection, transaction, emailNotification.Id])!;
-        await (Task)method!.Invoke(repo, [connection, transaction, emailNotification.Id])!;
-        await transaction.CommitAsync(TestContext.Current.CancellationToken);
-
-        // Assert - the second call did not throw, and only one status feed entry exists
-        int statusFeedCount = await PostgreUtil.SelectStatusFeedEntryCount(order.Id);
-        Assert.Equal(1, statusFeedCount);
-    }
-
-    [Fact]
-    public async Task InsertOrderStatusCompletedOrder_OrderStatusNotFound_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        Guid nonExistentOrderId = Guid.NewGuid();
-
-        EmailNotificationRepository repo = (EmailNotificationRepository)ServiceUtil
-            .GetServices([typeof(IEmailNotificationRepository)])
-            .First(i => i.GetType() == typeof(EmailNotificationRepository));
-
-        NpgsqlDataSource dataSource = (NpgsqlDataSource)ServiceUtil.GetServices([typeof(NpgsqlDataSource)])[0]!;
-        await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken);
-
-        // Act & Assert
-        var method = typeof(NotificationRepositoryBase).GetMethod("InsertOrderStatusCompletedOrder", BindingFlags.NonPublic | BindingFlags.Instance);
-        var task = (Task)method!.Invoke(repo, [connection, transaction, nonExistentOrderId])!;
-
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () => await task);
-        Assert.Equal("Order status could not be retrieved for the specified alternate ID.", ex.Message);
-    }
-
-    [Fact]
     public async Task GetNewNotificationAsync_ComposedOrderNotification_IsNotClaimed()
     {
         // Arrange
@@ -1227,7 +1082,10 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
             Recipient = new() { ToAddress = "recipient@altinnxyz.no" }
         };
 
-        await emailRepo.AddNotification(emailNotification, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertEmailNotification(emailNotification, DateTime.UtcNow.AddDays(1));
+        bool isComposed = await PostgreUtil.RunSqlReturnOutput<bool>(
+            $"SELECT iscomposed FROM notifications.emailnotifications WHERE alternateid = '{notificationId}'");
+        Assert.True(isComposed);
 
         // Act
         // Try to claim this specific composed notification through the standard email claim path.
@@ -1241,6 +1099,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         // Assert — composed notification must never be claimable via standard email claim path.
         Assert.Null(claimedAsStandardEmail);
+        Assert.Equal(EmailNotificationResultType.New.ToString(), await SelectEmailNotificationStatus(notificationId));
 
         // Control assertion: the composed claim path should be able to claim the same notification.
         ComposedEmail? claimedAsComposedEmail = await ExecuteClaimUntilMatchInUnitOfWork(
@@ -1431,7 +1290,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
             RequestedSendTime = expectedRequestedSendTime,
         };
 
-        await emailRepo.AddNotification(emailNotification, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertEmailNotification(emailNotification, DateTime.UtcNow.AddDays(1));
 
         // Act
         ComposedEmail? result = await ExecuteClaimUntilMatchInUnitOfWork(
@@ -1479,6 +1338,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         // Assert — standard notification must never be claimable through composed path.
         Assert.Null(claimedAsComposedEmail);
+        Assert.Equal(EmailNotificationResultType.New.ToString(), await SelectEmailNotificationStatus(emailNotification.Id));
 
         // Control assertion: standard claim path should be able to claim this same notification.
         Email? claimedAsStandardEmail = await ExecuteClaimUntilMatchInUnitOfWork(
@@ -1524,13 +1384,13 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await orderRepo.Create(order);
-        await orderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var email = new EmailNotification { Id = Guid.NewGuid(), OrderId = order.Id, RequestedSendTime = DateTime.UtcNow, Recipient = new() { ToAddress = $"{Guid.NewGuid():N}@example.com" }, SendResult = new(EmailNotificationResultType.New, DateTime.UtcNow) };
         var sms = new SmsNotification { Id = Guid.NewGuid(), OrderId = order.Id, RequestedSendTime = DateTime.UtcNow, Recipient = new() { MobileNumber = "+4791111111" }, SendResult = new(SmsNotificationResultType.New, DateTime.UtcNow) };
 
-        await GetEmailRepository().AddNotification(email, DateTime.UtcNow.AddDays(1));
-        await smsRepo.AddNotification(sms, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertEmailNotification(email, DateTime.UtcNow.AddDays(1));
+        await PostgreUtil.InsertSmsNotification(sms, DateTime.UtcNow.AddDays(1));
 
         return (order.Id, email, sms);
     }
@@ -1738,14 +1598,13 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
         await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
 
         // Assert — result and operationId updated
-        string statusSql = $@"
-            SELECT count(1) FROM notifications.emailnotifications
-            WHERE alternateid = '{emailNotification.Id}'
-              AND result = '{EmailNotificationResultType.Delivered}'
-              AND operationid = '{operationId}'";
+        string result = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT result FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        Assert.Equal(EmailNotificationResultType.Delivered.ToString(), result);
 
-        int count = await PostgreUtil.RunSqlReturnOutput<int>(statusSql);
-        Assert.Equal(1, count);
+        string storedOperationId = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT operationid FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        Assert.Equal(operationId, storedOperationId);
 
         // Assert — delivery report JSON is persisted and round-trips correctly
         string reportSql = $@"
@@ -1757,12 +1616,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         using var expected = System.Text.Json.JsonDocument.Parse(deliveryReport);
         using var actual = System.Text.Json.JsonDocument.Parse(persistedReport!);
-        Assert.Equal(
-            expected.RootElement.GetProperty("messageId").GetString(),
-            actual.RootElement.GetProperty("messageId").GetString());
-        Assert.Equal(
-            expected.RootElement.GetProperty("status").GetString(),
-            actual.RootElement.GetProperty("status").GetString());
+        Assert.True(System.Text.Json.JsonElement.DeepEquals(expected.RootElement, actual.RootElement));
     }
 
     [Fact]
