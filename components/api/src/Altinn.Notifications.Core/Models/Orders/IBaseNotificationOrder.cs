@@ -1,6 +1,4 @@
-﻿using System.Text.Json.Serialization;
-
-using Altinn.Notifications.Core.Enums;
+﻿using Altinn.Notifications.Core.Enums;
 
 namespace Altinn.Notifications.Core.Models.Orders;
 
@@ -17,7 +15,6 @@ public interface IBaseNotificationOrder
     /// <summary>
     /// Gets the generated identifier of the notification order.
     /// </summary>
-    [JsonIgnore]
     public long? InternalId { get; }
 
     /// <summary>
