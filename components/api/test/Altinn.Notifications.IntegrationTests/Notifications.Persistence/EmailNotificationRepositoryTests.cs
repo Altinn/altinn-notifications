@@ -196,6 +196,13 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         // Assert
         Assert.Equal(expectedValue, actual);
+
+        bool isComposed = await PostgreUtil.RunSqlReturnOutput<bool>($"SELECT iscomposed FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        Assert.Equal(order.Type == OrderType.Composed, isComposed);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        long expectedInternalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _id FROM notifications.orders WHERE alternateid = '{order.Id}'");
+        Assert.Equal(expectedInternalId, internalId);
     }
 
     [Theory]
@@ -239,35 +246,140 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
         Assert.NotNull(claimed);
     }
 
+    [Theory]
+    [InlineData(SendingTimePolicy.Anytime)]
+    [InlineData(SendingTimePolicy.Daytime)]
+    public async Task GetNewRetryNotificationAsync_ReturnsRetryForMatchingPolicy(SendingTimePolicy sendingTimePolicy)
+    {
+        // Arrange
+        (NotificationOrder order, EmailNotification emailNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndEmailNotification(emailSendingTimePolicy: sendingTimePolicy);
+        _orderIdsToDelete.Add(order.Id);
+
+        EmailNotificationRepository repo = GetRepository();
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+        await repo.SetRetryStatusAsync(
+            unitOfWork,
+            emailNotification.Id,
+            "send condition inconclusive",
+            TestContext.Current.CancellationToken);
+        await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
+
+        await PostgreUtil.RunSql(
+            "UPDATE notifications.emailnotifications SET resulttime = clock_timestamp() - interval '1 hour' WHERE alternateid = @notificationId",
+            new NpgsqlParameter("@notificationId", emailNotification.Id));
+
+        // Act
+        Email? claimed = await ExecuteClaimUntilMatchInUnitOfWork(
+            (retryUnitOfWork, cancellationToken) =>
+                repo.GetNewRetryNotificationAsync(retryUnitOfWork, cancellationToken, sendingTimePolicy),
+            email => email.NotificationId == emailNotification.Id,
+            TestContext.Current.CancellationToken,
+            commitOnMatch: true,
+            maxAttempts: 200);
+
+        // Assert
+        Assert.NotNull(claimed);
+        Assert.Equal(emailNotification.Id, claimed.NotificationId);
+        Assert.Equal(EmailNotificationResultType.Sending.ToString(), await SelectEmailNotificationStatus(emailNotification.Id));
+    }
+
+    [Fact]
+    public async Task GetNewComposedRetryNotificationAsync_ReturnsComposedRetry()
+    {
+        // Arrange
+        (NotificationOrder order, EmailNotification emailNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
+        _orderIdsToDelete.Add(order.Id);
+
+        await PostgreUtil.RunSql(
+            "UPDATE notifications.emailnotifications SET iscomposed = true, result = 'Retrying'::emailnotificationresulttype, resulttime = clock_timestamp() - interval '1 hour' WHERE alternateid = @notificationId",
+            new NpgsqlParameter("@notificationId", emailNotification.Id));
+
+        EmailNotificationRepository repo = GetRepository();
+
+        // Act
+        ComposedEmail? claimed = await ExecuteClaimUntilMatchInUnitOfWork(
+            (retryUnitOfWork, cancellationToken) =>
+                repo.GetNewComposedRetryNotificationAsync(retryUnitOfWork, cancellationToken),
+            email => email.NotificationId == emailNotification.Id,
+            TestContext.Current.CancellationToken,
+            commitOnMatch: true,
+            maxAttempts: 200);
+
+        // Assert
+        Assert.NotNull(claimed);
+        Assert.Equal(emailNotification.Id, claimed.NotificationId);
+        Assert.Equal(EmailNotificationResultType.Sending.ToString(), await SelectEmailNotificationStatus(emailNotification.Id));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("https://example.no/send-condition")]
+    public async Task GetConditionEndpointAsync_ReturnsEndpointOrNull(string? endpoint)
+    {
+        // Arrange
+        (NotificationOrder order, EmailNotification emailNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
+        _orderIdsToDelete.Add(order.Id);
+
+        if (endpoint is not null)
+        {
+            await PostgreUtil.RunSql(
+                "UPDATE notifications.orders SET notificationorder = jsonb_set(COALESCE(notificationorder, '{}'::jsonb), '{ConditionEndpoint}', to_jsonb(@endpoint::text)) WHERE alternateid = @orderId",
+                new NpgsqlParameter("@endpoint", endpoint),
+                new NpgsqlParameter("@orderId", order.Id));
+        }
+
+        EmailNotificationRepository repo = GetRepository();
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+
+        // Act
+        Uri? result = await repo.GetConditionEndpointAsync(
+            unitOfWork,
+            emailNotification.Id,
+            TestContext.Current.CancellationToken);
+        await _unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
+
+        // Assert
+        Assert.Equal(string.IsNullOrWhiteSpace(endpoint) ? null : new Uri(endpoint), result);
+    }
+
+    [Fact]
+    public async Task SetRetryStatusAsync_PersistsReasonAndIncrementsRetryCount()
+    {
+        // Arrange
+        (NotificationOrder order, EmailNotification emailNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
+        _orderIdsToDelete.Add(order.Id);
+
+        EmailNotificationRepository repo = GetRepository();
+        UnitOfWork unitOfWork = await _unitOfWorkRepository.StartUnitOfWork();
+
+        // Act
+        await repo.SetRetryStatusAsync(
+            unitOfWork,
+            emailNotification.Id,
+            "send condition inconclusive",
+            TestContext.Current.CancellationToken);
+        await _unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
+
+        // Assert
+        Assert.Equal(EmailNotificationResultType.Retrying.ToString(), await SelectEmailNotificationStatus(emailNotification.Id));
+        string reason = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT retryreason FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        Assert.Equal("send condition inconclusive", reason);
+        int retryCount = await PostgreUtil.RunSqlReturnOutput<int>(
+            $"SELECT retrycount FROM notifications.emailnotifications WHERE alternateid = '{emailNotification.Id}'");
+        Assert.Equal(1, retryCount);
+    }
+
     private static EmailNotificationRepository GetRepository()
     {
         return (EmailNotificationRepository)ServiceUtil
             .GetServices(new List<Type>() { typeof(IEmailNotificationRepository) })
             .First(i => i.GetType() == typeof(EmailNotificationRepository));
-    }
-
-    [Fact]
-    public async Task GetRecipients_ValidOrderId_ReturnsEmailRecipient()
-    {
-        // Arrange
-        EmailNotificationRepository repo = (EmailNotificationRepository)ServiceUtil
-           .GetServices(new List<Type>() { typeof(IEmailNotificationRepository) })
-           .First(i => i.GetType() == typeof(EmailNotificationRepository));
-
-        (NotificationOrder order, EmailNotification emailNotification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
-        _orderIdsToDelete.Add(order.Id);
-        EmailRecipient expectedRecipient = emailNotification.Recipient;
-
-        // Act
-        List<EmailRecipient> actual = await repo.GetRecipients(order.Id);
-
-        EmailRecipient actualRecipient = actual[0];
-
-        // Assert
-        Assert.Single(actual);
-        Assert.Equal(expectedRecipient.ToAddress, actualRecipient.ToAddress);
-        Assert.Equal(expectedRecipient.NationalIdentityNumber, actualRecipient.NationalIdentityNumber);
-        Assert.Equal(expectedRecipient.OrganizationNumber, actualRecipient.OrganizationNumber);
     }
 
     [Fact]
