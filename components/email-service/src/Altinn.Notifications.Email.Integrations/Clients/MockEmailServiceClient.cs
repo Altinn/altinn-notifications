@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 using Altinn.Notifications.Email.Core.Dependencies;
 using Altinn.Notifications.Email.Core.Models;
 using Altinn.Notifications.Email.Core.Sending;
+using Altinn.Notifications.Email.Integrations.Configuration;
+using Microsoft.Extensions.Options;
 using Wolverine;
 
 namespace Altinn.Notifications.Email.Integrations.Clients;
@@ -15,16 +17,17 @@ public class MockEmailServiceClient : IEmailServiceClient
 {
     private const int AcsSendExecutionTimeMs = 70;
     private const int AcsUpdateExecutionTimeMs = 40;
-    private const int AcsDeliveryReportDelayTimeMs = 2000;
+    private readonly int _acsDeliveryReportDelayTimeMs;
 
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MockEmailServiceClient"/> class.
     /// </summary>
-    public MockEmailServiceClient(IServiceProvider serviceProvider)
+    public MockEmailServiceClient(IServiceProvider serviceProvider, IOptions<CommunicationServicesSettings>? options = null)
     {
         _serviceProvider = serviceProvider;
+        _acsDeliveryReportDelayTimeMs = options?.Value.MockAcsDeliveryReportDelayTimeMs ?? 2000;
     }
 
     /// <inheritdoc/>
@@ -64,7 +67,7 @@ public class MockEmailServiceClient : IEmailServiceClient
 
         _ = Task.Run(async () =>
         {
-            await Task.Delay(AcsDeliveryReportDelayTimeMs);
+            await Task.Delay(_acsDeliveryReportDelayTimeMs);
             await new DeliveryReportPublisher(_serviceProvider).DispatchAsync(operationId, traceParent, traceState);
         });
 

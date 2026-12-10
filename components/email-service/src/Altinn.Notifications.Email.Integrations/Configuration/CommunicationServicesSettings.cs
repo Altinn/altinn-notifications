@@ -14,4 +14,9 @@ public sealed class CommunicationServicesSettings
     /// Gets or sets a value indicating whether to use a mock email client for local development and performancetesting.
     /// </summary>
     public bool MockEmailClient { get; set; } = false;
+
+    /// <summary>
+    /// Gets or sets the delay, in milliseconds, before mock ACS delivery reports are sent.
+    /// </summary>
+    public int MockAcsDeliveryReportDelayTimeMs { get; set; } = 2000;
 }
