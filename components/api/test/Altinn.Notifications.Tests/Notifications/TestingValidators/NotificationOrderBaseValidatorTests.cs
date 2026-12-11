@@ -99,5 +99,38 @@ namespace Altinn.Notifications.Tests.Notifications.TestingValidators
             // Assert
             result.ShouldNotHaveValidationErrorFor(x => x.RequestedSendTime);
         }
+
+        [Fact]
+        public void Should_Pass_Validation_When_SendTime_Is_The_Senders_Now_Before_The_Request_Arrived()
+        {
+            // Arrange
+            var notificationOrder = new NotificationOrderBaseExt
+            {
+                RequestedSendTime = DateTime.UtcNow.AddSeconds(-30)
+            };
+
+            // Act
+            var result = _validator.TestValidate(notificationOrder);
+
+            // Assert
+            result.ShouldNotHaveValidationErrorFor(x => x.RequestedSendTime);
+        }
+
+        [Fact]
+        public void Should_Fail_Validation_When_SendTime_Is_Ten_Minutes_Old()
+        {
+            // Arrange
+            var notificationOrder = new NotificationOrderBaseExt
+            {
+                RequestedSendTime = DateTime.UtcNow.AddMinutes(-10)
+            };
+
+            // Act
+            var result = _validator.TestValidate(notificationOrder);
+
+            // Assert
+            result.ShouldHaveValidationErrorFor(x => x.RequestedSendTime)
+                .WithErrorMessage("RequestedSendTime must be greater than or equal to now.");
+        }
     }
 }

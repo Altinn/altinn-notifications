@@ -38,11 +38,12 @@ internal sealed class NotificationReminderValidator : AbstractValidator<Notifica
                 .Null()
                 .WithMessage("DelayDays must be null when RequestedSendTime is set.");
 
+            // As for the order itself: "now" is read for each request, with the older endpoints' five minutes.
             RuleFor(option => option.RequestedSendTime)
                 .Must(sendTime => sendTime.HasValue && sendTime.Value.Kind != DateTimeKind.Unspecified)
                 .WithMessage("The RequestedSendTime must have specified a time zone.")
 
-                .GreaterThanOrEqualTo(DateTime.UtcNow)
+                .Must(sendTime => sendTime >= DateTime.UtcNow.AddMinutes(-5))
                 .WithMessage("RequestedSendTime must be greater than or equal to the current UTC time.");
         });
 
