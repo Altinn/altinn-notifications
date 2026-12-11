@@ -9,6 +9,7 @@ using Altinn.Notifications.Core.Services;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Extensions;
 using Altinn.Notifications.Integrations.Wolverine;
+using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Models.Email;
 using Altinn.Notifications.Models.Orders;
 using Altinn.Notifications.Models.Sms;
@@ -85,11 +86,12 @@ public class IntegrationTestWebApplicationFactory<TStartup> : WebApplicationFact
             {
                 ["WolverineSettings:ServiceBusConnectionString"] = "Endpoint=sb://fake.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey=ZmFrZQ==",
 
-                // The database is migrated once by PostgreSqlMigrationFixture. Yuniql keeps its
+                // The database is migrated once by TestDatabaseFixture. Yuniql keeps its
                 // configuration in a process-wide singleton, so test hosts starting in parallel
                 // must not run migrations themselves.
                 ["PostgreSQLSettings:EnableDBConnection"] = "false"
             });
+            config.AddInMemoryCollection(TestDatabaseFixture.ConfigOverrides);
 
             string? uri = configuration["GeneralSettings:BaseUri"];
             if (!string.IsNullOrEmpty(uri))
