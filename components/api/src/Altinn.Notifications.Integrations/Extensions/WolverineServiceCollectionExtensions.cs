@@ -99,6 +99,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailSendResultQueueName)
+                        .MaximumConcurrentCalls(20)
                         .ListenerCount(Math.Max(1, wolverineSettings.EmailSendResultListenerCount));
 
         wolverineOptions.Policies.Add(new EmailSendResultHandlerPolicy(wolverineSettings));
@@ -124,6 +125,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.SmsSendResultQueueName)
+                        .MaximumConcurrentCalls(20)
                         .ListenerCount(Math.Max(1, wolverineSettings.SmsSendResultListenerCount));
 
         wolverineOptions.Policies.Add(new SmsSendResultHandlerPolicy(wolverineSettings));
@@ -149,6 +151,7 @@ public static class WolverineServiceCollectionExtensions
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailDeliveryReportQueueName)
                         .InteropWith(new EventGridEnvelopeMapper())
+                        .MaximumConcurrentCalls(20)
                         .ListenerCount(Math.Max(1, wolverineSettings.EmailDeliveryReportListenerCount));
 
         wolverineOptions.Policies.Add(new EmailDeliveryReportHandlerPolicy(wolverineSettings));
@@ -172,6 +175,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.SmsDeliveryReportQueueName)
+                        .MaximumConcurrentCalls(20)
                         .ListenerCount(Math.Max(1, wolverineSettings.SmsDeliveryReportListenerCount));
 
         wolverineOptions.Policies.Add(new SmsDeliveryReportHandlerPolicy(wolverineSettings));
