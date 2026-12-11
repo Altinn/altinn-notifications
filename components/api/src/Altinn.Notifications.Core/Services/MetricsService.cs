@@ -5,6 +5,7 @@ using Altinn.Notifications.Core.Persistence;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Parquet;
 using Parquet.Serialization;
 
 namespace Altinn.Notifications.Core.Services
@@ -19,6 +20,11 @@ namespace Altinn.Notifications.Core.Services
         private readonly ILogger<MetricsService> _logger;
         private readonly IHostEnvironment _hostEnvironment;
         private const int DaysOffsetForDailyMetrics = 1; // Fetch yesterdays metrics
+
+        // Gzip instead of the default Snappy: the files are about 45 % smaller, mostly because the UUID
+        // text columns compress far better. The data warehouse (ADF) buffers the whole response and
+        // fails above 100 MiB, and ADF reads gzip-compressed parquet.
+        private static readonly ParquetOptions _parquetOptions = new() { CompressionMethod = CompressionMethod.Gzip };
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MetricsService"/> class.
@@ -228,7 +234,7 @@ namespace Altinn.Notifications.Core.Services
 
             var memoryStream = new MemoryStream();
 
-            await ParquetSerializer.SerializeAsync(parquetData, memoryStream, cancellationToken: cancellationToken);
+            await ParquetSerializer.SerializeAsync(parquetData, memoryStream, _parquetOptions, cancellationToken: cancellationToken);
             memoryStream.Position = 0;
 
             var hash = Convert.ToBase64String(await MD5.HashDataAsync(memoryStream, cancellationToken));
