@@ -4,6 +4,7 @@ using Altinn.Notifications.Email.Core.Dependencies;
 using Altinn.Notifications.Email.Core.Models;
 using Altinn.Notifications.Email.Core.Sending;
 using Altinn.Notifications.Email.Integrations.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Wolverine;
 
@@ -24,10 +25,11 @@ public class MockEmailServiceClient : IEmailServiceClient
     /// <summary>
     /// Initializes a new instance of the <see cref="MockEmailServiceClient"/> class.
     /// </summary>
-    public MockEmailServiceClient(IServiceProvider serviceProvider, IOptions<CommunicationServicesSettings>? options = null)
+    public MockEmailServiceClient(IServiceProvider serviceProvider, IOptions<CommunicationServicesSettings>? options = null, IConfiguration? configuration = null)
     {
         _serviceProvider = serviceProvider;
-        _acsDeliveryReportDelayTimeMs = options?.Value.MockAcsDeliveryReportDelayTimeMs ?? 2000;
+        ////_acsDeliveryReportDelayTimeMs = options?.Value.MockAcsDeliveryReportDelayTimeMs ?? 2000;
+        _acsDeliveryReportDelayTimeMs = configuration?.GetValue<int>("CommunicationServicesSettings:MockAcsDeliveryReportDelayTimeMs") ?? _acsDeliveryReportDelayTimeMs;
     }
 
     /// <inheritdoc/>
