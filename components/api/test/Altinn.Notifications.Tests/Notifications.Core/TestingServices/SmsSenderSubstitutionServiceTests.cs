@@ -18,11 +18,9 @@ public class SmsSenderSubstitutionServiceTests
     {
         // Arrange
         var test = "This is a test to verify working .NET analysis for a PR that is based on a branch that is not main.";
-        var dummyVariable = false;
-        
+
         // Act & Assert
         Assert.Null(test);
-        Assert.True(dummyVariable);
     }
 
     [Fact]
