@@ -18,7 +18,7 @@ public class MockEmailServiceClient : IEmailServiceClient
 {
     private const int AcsSendExecutionTimeMs = 70;
     private const int AcsUpdateExecutionTimeMs = 40;
-    private readonly int _acsDeliveryReportDelayTimeMs;
+    private readonly int _acsDeliveryReportDelayTimeMs = new CommunicationServicesSettings().MockAcsDeliveryReportDelayTimeMs;
 
     private readonly IServiceProvider _serviceProvider;
 
