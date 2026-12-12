@@ -8,7 +8,7 @@ using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Files;
 using Altinn.Notifications.Core.Models.Notification;
-using Altinn.Notifications.Core.Models.Recipients;
+using Altinn.Notifications.Core.Models.Orders;
 using Altinn.Notifications.Core.Persistence;
 using Altinn.Notifications.Persistence.Extensions;
 
@@ -28,7 +28,8 @@ public class EmailNotificationRepository : NotificationRepositoryBase, IEmailNot
     private const string _emailSourceIdentifier = "EMAIL";
     private readonly NpgsqlDataSource _dataSource;
 
-    private const string _insertEmailNotificationSql = "call notifications.insertemailnotification_v2($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"; // $1=orderid, $2=alternateid, $3=recipientorgno, $4=recipientnin, $5=toaddress, $6=customizedbody, $7=customizedsubject, $8=result, $9=resulttime, $10=expirytime, $11=total_attachment_size_bytes
+    private const string _insertEmailNotificationSql = "call notifications.insertemailnotification_v3($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"; // $1=_orderid, $2=alternateid, $3=recipientorgno, $4=recipientnin, $5=toaddress, $6=customizedbody, $7=customizedsubject, $8=result, $9=resulttime, $10=expirytime, $11=iscomposed, $12=sendingtimepolicy
+    private const string _getEmailInsertValuesSql = "SELECT _id, notificationorder FROM notifications.orders WHERE alternateid = $1";
     private const string _claimAnytimeEmailSql = "SELECT * FROM notifications.claim_anytime_email()";
     private const string _claimDaytimeEmailSql = "SELECT * FROM notifications.claim_daytime_email()";
     private const string _getComposedEmailNotificationSql = "SELECT * FROM notifications.claim_composed_email()";
@@ -37,7 +38,6 @@ public class EmailNotificationRepository : NotificationRepositoryBase, IEmailNot
     private const string _claimRetryComposedEmailSql = "SELECT * FROM notifications.claim_retry_composed_email($1)"; // $1=retry delay
     private const string _getConditionEndpointSql = "SELECT o.notificationorder->>'ConditionEndpoint' FROM notifications.emailnotifications n JOIN notifications.orders o ON o._id = n._orderid WHERE n.alternateid = $1"; // $1=alternateid
     private const string _setRetrySql = "CALL notifications.updateemailretry($1, $2)"; // $1=alternateid, $2=retryreason
-    private const string _getEmailRecipients = "select * from notifications.getemailrecipients_v2($1)"; // (_orderid)
     private const string _updateEmailNotificationSql = "select * from notifications.updateemailnotification_v4($1, $2, $3, $4, $5)"; // $1=result, $2=operationid, $3=alternateid, $4=deliveryreport, $5=total_attachment_size_bytes
 
     /// <inheritdoc/>
@@ -61,9 +61,23 @@ public class EmailNotificationRepository : NotificationRepositoryBase, IEmailNot
     /// <inheritdoc/>
     public async Task AddNotification(EmailNotification notification, DateTime expiry)
     {
+        await using NpgsqlCommand valueCommand = _dataSource.CreateCommand(_getEmailInsertValuesSql);
+        valueCommand.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.OrderId);
+
+        await using NpgsqlDataReader valueReader = await valueCommand.ExecuteReaderAsync();
+        if (!await valueReader.ReadAsync())
+        {
+            throw new InvalidOperationException($"Order {notification.OrderId} not found when adding email notification");
+        }
+
+        long internalId = valueReader.GetInt64(0);
+        NotificationOrder order = await valueReader.GetFieldValueAsync<NotificationOrder>(1);
+        bool isComposed = order.Type == OrderType.Composed;
+        short sendingTimePolicy = (short)(order.EmailSendingTimePolicy ?? SendingTimePolicy.Anytime);
+
         await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_insertEmailNotificationSql);
 
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.OrderId);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, internalId);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.Id);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.Recipient.OrganizationNumber ?? (object)DBNull.Value);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.Recipient.NationalIdentityNumber ?? (object)DBNull.Value);
@@ -73,32 +87,10 @@ public class EmailNotificationRepository : NotificationRepositoryBase, IEmailNot
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.SendResult.Result.ToString());
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, expiry);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, 0L);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Boolean, isComposed);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy);
 
         await pgcom.ExecuteNonQueryAsync();
-    }
-
-    /// <inheritdoc/>
-    public async Task<List<EmailRecipient>> GetRecipients(Guid orderId)
-    {
-        List<EmailRecipient> searchResult = [];
-
-        await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_getEmailRecipients);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, orderId);
-        await using (NpgsqlDataReader reader = await pgcom.ExecuteReaderAsync())
-        {
-            while (await reader.ReadAsync())
-            {
-                searchResult.Add(new EmailRecipient()
-                {
-                    ToAddress = reader.GetValue<string>("toaddress"),
-                    OrganizationNumber = reader.GetValue<string?>("recipientorgno"),
-                    NationalIdentityNumber = reader.GetValue<string?>("recipientnin"),
-                });
-            }
-        }
-
-        return searchResult;
     }
 
     /// <inheritdoc/>

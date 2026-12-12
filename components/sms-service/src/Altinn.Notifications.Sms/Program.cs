@@ -49,6 +49,9 @@ appBuilder.Services.AddSwaggerGen(c =>
 var app = appBuilder.Build();
 
 // Configure the HTTP request pipeline.
+// This PR is just a test to verify working .NET analysis for a PR that is based on a branch that is not main. 
+Console.WriteLine("This is a test to verify working .NET analysis for a PR that is based on a branch that is not main.");
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -208,18 +211,21 @@ static void AddAzureMonitorTelemetryExporters(ConfigurationManager config, IServ
         o.ConnectionString = applicationInsightsConnectionString;
         o.SamplingRatio = 1.0f;
         o.TracesPerSecond = null;
+        o.EnableTraceBasedLogsSampler = false;
     }));
     services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddAzureMonitorMetricExporter(o =>
     {
         o.ConnectionString = applicationInsightsConnectionString;
         o.SamplingRatio = 1.0f;
         o.TracesPerSecond = null;
+        o.EnableTraceBasedLogsSampler = false;
     }));
     services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddAzureMonitorTraceExporter(o =>
     {
         o.ConnectionString = applicationInsightsConnectionString;
         o.SamplingRatio = 1.0f;
         o.TracesPerSecond = null;
+        o.EnableTraceBasedLogsSampler = false;
     }));
 }
 

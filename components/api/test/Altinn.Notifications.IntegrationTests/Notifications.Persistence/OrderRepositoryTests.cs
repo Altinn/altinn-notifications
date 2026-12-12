@@ -135,6 +135,64 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Create_NotificationOrder_InternalIdIsNotPersistedInJson()
+    {
+        // Arrange
+        OrderRepository repo = (OrderRepository)ServiceUtil
+            .GetServices([typeof(IOrderRepository)])
+            .First(i => i.GetType() == typeof(OrderRepository));
+
+        NotificationOrder order = new()
+        {
+            Id = Guid.NewGuid(),
+            Created = DateTime.UtcNow,
+            Creator = new("test"),
+            Templates = [new SmsTemplate("Altinn", "This is the body")]
+        };
+
+        _orderIdsToDelete.Add(order.Id);
+        await repo.Create(order);
+
+        // Act
+        bool hasInternalId = await PostgreUtil.RunSqlReturnOutput<bool>(
+            $"SELECT notificationorder ? 'InternalId' OR notificationorder ? 'internalId' FROM notifications.orders WHERE alternateid = '{order.Id}'");
+
+        // Assert
+        Assert.True(order.InternalId.HasValue);
+        Assert.False(hasInternalId);
+    }
+
+    [Fact]
+    public async Task GetRetryOrderFunction_ReturnsInternalId()
+    {
+        // Arrange
+        OrderRepository repo = (OrderRepository)ServiceUtil
+            .GetServices([typeof(IOrderRepository)])
+            .First(i => i.GetType() == typeof(OrderRepository));
+
+        NotificationOrder order = new()
+        {
+            Id = Guid.NewGuid(),
+            Created = DateTime.UtcNow,
+            RequestedSendTime = DateTime.UtcNow.AddMinutes(-10),
+            Creator = new("test"),
+            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
+        };
+
+        _orderIdsToDelete.Add(order.Id);
+        await repo.Create(order);
+        await PostgreUtil.RunSql(
+            $"UPDATE notifications.orders SET processedstatus = 'Retrying', processed = '-infinity' WHERE alternateid = '{order.Id}'");
+
+        // Act
+        long actualInternalId = await PostgreUtil.RunSqlReturnOutput<long>(
+            "SELECT _id FROM notifications.getorder_retry_v2(interval '1 hour')");
+
+        // Assert
+        Assert.Equal(order.InternalId, actualInternalId);
+    }
+
+    [Fact]
     public async Task GetOrderWithStatusById_ConfirmConditionEndpoint()
     {
         // Arrange
@@ -1641,9 +1699,9 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         // Verify reminder
         Assert.NotNull(result.OrderChainReceipt.Reminders);
-        Assert.Single(result.OrderChainReceipt.Reminders);
-        Assert.Null(result.OrderChainReceipt.Reminders[0].SendersReference);
-        Assert.Equal(reminderId, result.OrderChainReceipt.Reminders[0].ShipmentId);
+        NotificationOrderChainShipment reminder = Assert.Single(result.OrderChainReceipt.Reminders);
+        Assert.Null(reminder.SendersReference);
+        Assert.Equal(reminderId, reminder.ShipmentId);
     }
 
     [Fact]
@@ -3796,6 +3854,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             Created = DateTime.UtcNow,
             Creator = new("ttd"),
             Type = OrderType.Notification,
+            SmsSendingTimePolicy = SendingTimePolicy.Anytime,
             Templates = [new SmsTemplate("Altinn", "sms-body")]
         };
 
@@ -3847,6 +3906,12 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         DateTime storedExpiry = await PostgreUtil.RunSqlReturnOutput<DateTime>($"SELECT expirytime {baseQuery}");
         Assert.Equal(expiry, storedExpiry, TimeSpan.FromSeconds(1));
+
+        short sendingTimePolicy = await PostgreUtil.RunSqlReturnOutput<short>($"SELECT sendingtimepolicy {baseQuery}");
+        Assert.Equal((short)SendingTimePolicy.Anytime, sendingTimePolicy);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid {baseQuery}");
+        Assert.Equal(order.InternalId, internalId);
     }
 
     [Fact]
@@ -3863,6 +3928,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             Created = DateTime.UtcNow,
             Creator = new("ttd"),
             Type = OrderType.Notification,
+            EmailSendingTimePolicy = SendingTimePolicy.Daytime,
             Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
         };
 
@@ -3921,6 +3987,15 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         long totalAttachmentSizeBytes = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT total_attachment_size_bytes {baseQuery}");
         Assert.Equal(0L, totalAttachmentSizeBytes);
+
+        short sendingTimePolicy = await PostgreUtil.RunSqlReturnOutput<short>($"SELECT sendingtimepolicy {baseQuery}");
+        Assert.Equal((short)SendingTimePolicy.Daytime, sendingTimePolicy);
+
+        bool isComposed = await PostgreUtil.RunSqlReturnOutput<bool>($"SELECT iscomposed {baseQuery}");
+        Assert.False(isComposed);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid {baseQuery}");
+        Assert.Equal(order.InternalId, internalId);
     }
 
     [Fact]

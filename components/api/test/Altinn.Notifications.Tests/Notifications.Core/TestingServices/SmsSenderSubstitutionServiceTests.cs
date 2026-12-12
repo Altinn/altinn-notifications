@@ -14,6 +14,16 @@ namespace Altinn.Notifications.Tests.Notifications.Core.TestingServices;
 public class SmsSenderSubstitutionServiceTests
 {
     [Fact]
+    public void This_Test_Should_Fail()
+    {
+        // Arrange
+        var test = "This is a test to verify working .NET analysis for a PR that is based on a branch that is not main.";
+
+        // Act & Assert
+        Assert.Null(test);
+    }
+
+    [Fact]
     public void HasRules_NoRulesConfigured_ReturnsFalse()
     {
         // Arrange
