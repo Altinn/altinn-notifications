@@ -211,18 +211,21 @@ static void AddAzureMonitorTelemetryExporters(ConfigurationManager config, IServ
         o.ConnectionString = applicationInsightsConnectionString;
         o.SamplingRatio = 1.0f;
         o.TracesPerSecond = null;
+        o.EnableTraceBasedLogsSampler = false;
     }));
     services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddAzureMonitorMetricExporter(o =>
     {
         o.ConnectionString = applicationInsightsConnectionString;
         o.SamplingRatio = 1.0f;
         o.TracesPerSecond = null;
+        o.EnableTraceBasedLogsSampler = false;
     }));
     services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddAzureMonitorTraceExporter(o =>
     {
         o.ConnectionString = applicationInsightsConnectionString;
         o.SamplingRatio = 1.0f;
         o.TracesPerSecond = null;
+        o.EnableTraceBasedLogsSampler = false;
     }));
 }
 

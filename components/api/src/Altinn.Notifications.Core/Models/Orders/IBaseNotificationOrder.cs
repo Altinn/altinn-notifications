@@ -17,7 +17,6 @@ public interface IBaseNotificationOrder
     /// <summary>
     /// Gets the generated identifier of the notification order.
     /// </summary>
-    [JsonIgnore]
     public long? InternalId { get; }
 
     /// <summary>

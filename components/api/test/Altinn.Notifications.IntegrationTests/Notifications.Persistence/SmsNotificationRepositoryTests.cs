@@ -349,6 +349,32 @@ public sealed class SmsNotificationRepositoryTests : IAsyncLifetime
         Assert.Equal(smsNotification.Id, smsToBeSent.NotificationId);
     }
 
+    [Fact]
+    public async Task GetNewNotification_WhenNoNotificationMatchesPolicy_ReturnsNull()
+    {
+        // Arrange
+        (NotificationOrder order, SmsNotification smsNotification) =
+            await PostgreUtil.PopulateDBWithOrderAndSmsNotification(sendingTimePolicy: SendingTimePolicy.Anytime);
+        _orderIdsToCleanup.Add(order.Id);
+
+        SmsNotificationRepository repo = ServiceUtil
+            .GetServices([typeof(ISmsNotificationRepository)])
+            .OfType<SmsNotificationRepository>()
+            .First();
+
+        // Act
+        Sms? claimed = await ExecuteClaimUntilMatchInUnitOfWorkAsync(
+            (unitOfWork, cancellationToken) =>
+                repo.GetNewNotification(unitOfWork, cancellationToken, SendingTimePolicy.Daytime),
+            sms => sms.NotificationId == smsNotification.Id,
+            TestContext.Current.CancellationToken,
+            maxAttempts: 50);
+
+        // Assert
+        Assert.Null(claimed);
+        Assert.Equal(SmsNotificationResultType.New.ToString(), await SelectSmsNotificationStatus(smsNotification.Id));
+    }
+
     [Theory]
     [InlineData(SendingTimePolicy.Anytime)]
     [InlineData(SendingTimePolicy.Daytime)]

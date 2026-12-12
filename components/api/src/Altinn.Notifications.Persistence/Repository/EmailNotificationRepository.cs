@@ -73,7 +73,7 @@ public class EmailNotificationRepository : NotificationRepositoryBase, IEmailNot
         long internalId = valueReader.GetInt64(0);
         NotificationOrder order = await valueReader.GetFieldValueAsync<NotificationOrder>(1);
         bool isComposed = order.Type == OrderType.Composed;
-        short sendingTimePolicy = order.EmailSendingTimePolicy == SendingTimePolicy.Daytime ? (short)2 : (short)1;
+        short sendingTimePolicy = (short)(order.EmailSendingTimePolicy ?? SendingTimePolicy.Anytime);
 
         await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_insertEmailNotificationSql);
 

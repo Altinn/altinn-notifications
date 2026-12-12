@@ -26,14 +26,14 @@
 		<PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
 
 		<!-- Aspire, for the app host in tools/aspire and its hosting extensions. Keep the Aspire packages at the same version. -->
-		<PackageVersion Include="Aspire.Hosting" Version="17.0.0" />
-		<PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.0" />
-		<PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
+		<PackageVersion Include="Aspire.Hosting" Version="17.0.1" />
+		<PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+		<PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
 
 		<!-- ASP.NET -->
 		<PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
 		<PackageVersion Include="AspNetCore.HealthChecks.AzureServiceBus" Version="9.0.0" />
-		<PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.23.0" />
+		<PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
 
 		<!-- FluentValidation -->
 		<PackageVersion Include="FluentValidation" Version="12.2.0" />
@@ -54,6 +54,8 @@
 		<PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
 
 		<!-- Npgsql -->
+		<!-- Pins a transitive dependency to the version with the fix for CVE-2026-128145 (GHSA-jhxf-6qff-p2jg). Remove when the parent packages bring 11.0.1 or later themselves. -->
+		<PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
 		<PackageVersion Include="Npgsql" Version="11.0.0" />
 		<PackageVersion Include="Npgsql.OpenTelemetry" Version="11.0.0" />
 
@@ -71,13 +73,13 @@
 
 		<!-- Other -->
 		<PackageVersion Include="JWTCookieAuthentication" Version="4.0.4" />
-		<PackageVersion Include="libphonenumber-csharp" Version="9.0.44" />
+		<PackageVersion Include="libphonenumber-csharp" Version="9.0.45" />
 		<PackageVersion Include="Parquet.Net" Version="6.1.0" />
 		<PackageVersion Include="RandomString4Net" Version="1.10.0" />
 		<PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
 		<PackageVersion Include="System.Memory.Data" Version="11.0.0" />
 		<PackageVersion Include="Testcontainers" Version="4.17.0" />
-		<PackageVersion Include="WireMock.Net" Version="2.35.0" />
+		<PackageVersion Include="WireMock.Net" Version="2.36.0" />
 		<!-- Pins WireMock.Net's transitive dependency to the version with the fix for CVE-2026-118750 (GHSA-6527-9fp8-r4x6). Remove when WireMock.Net brings 2.3.14 or later itself. -->
 		<PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
 
@@ -94,15 +96,15 @@
 		<PackageVersion Include="Swashbuckle.AspNetCore.Filters" Version="10.0.1" />
 
 		<!-- Wolverine -->
-		<PackageVersion Include="WolverineFx" Version="6.66.1" />
-		<PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.66.1" />
-		<PackageVersion Include="WolverineFx.HealthChecks" Version="6.66.1" />
-		<PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.66.1" />
+		<PackageVersion Include="WolverineFx" Version="6.67.1" />
+		<PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.67.1" />
+		<PackageVersion Include="WolverineFx.HealthChecks" Version="6.67.1" />
+		<PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.67.1" />
 
 		<!-- xUnit -->
-		<PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-		<PackageVersion Include="xunit.v3.mtp-off" Version="4.0.3" />
-		<PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
+		<PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+		<PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
+		<PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
 
 		<!-- Yuniql -->
 		<PackageVersion Include="Yuniql.AspNetCore" Version="1.2.25" />

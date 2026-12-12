@@ -805,7 +805,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.SendResult.Result.ToString());
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, smsExpiryDateTime);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy == SendingTimePolicy.Anytime ? (short)1 : (short)2);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, (short)(sendingTimePolicy ?? SendingTimePolicy.Daytime));
 
         await pgcom.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -943,7 +943,7 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, emailExpiryDateTime);
         pgcom.Parameters.AddWithValue(NpgsqlDbType.Boolean, isComposed);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy == SendingTimePolicy.Daytime ? (short)2 : (short)1);
+        pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, (short)(sendingTimePolicy ?? SendingTimePolicy.Anytime));
 
         await pgcom.ExecuteNonQueryAsync(cancellationToken);
     }

@@ -69,7 +69,7 @@ public class SmsNotificationRepository : NotificationRepositoryBase, ISmsNotific
 
         long internalId = valueReader.GetInt64(0);
         NotificationOrder order = await valueReader.GetFieldValueAsync<NotificationOrder>(1);
-        short sendingTimePolicy = order.SmsSendingTimePolicy == SendingTimePolicy.Anytime ? (short)1 : (short)2;
+        short sendingTimePolicy = (short)(order.SmsSendingTimePolicy ?? SendingTimePolicy.Daytime);
 
         await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_insertNewSmsNotificationSql);
 
