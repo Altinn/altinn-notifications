@@ -25,7 +25,7 @@ public class MockEmailServiceClient : IEmailServiceClient
     /// <summary>
     /// Initializes a new instance of the <see cref="MockEmailServiceClient"/> class.
     /// </summary>
-    public MockEmailServiceClient(IServiceProvider serviceProvider, IOptions<CommunicationServicesSettings>? options = null, IConfiguration? configuration = null)
+    public MockEmailServiceClient(IServiceProvider serviceProvider, IConfiguration? configuration = null)
     {
         _serviceProvider = serviceProvider;
         _acsDeliveryReportDelayTimeMs = configuration?.GetValue<int>("CommunicationServicesSettings:MockAcsDeliveryReportDelayTimeMs") ?? _acsDeliveryReportDelayTimeMs;
