@@ -28,7 +28,6 @@ public class MockEmailServiceClient : IEmailServiceClient
     public MockEmailServiceClient(IServiceProvider serviceProvider, IOptions<CommunicationServicesSettings>? options = null, IConfiguration? configuration = null)
     {
         _serviceProvider = serviceProvider;
-        ////_acsDeliveryReportDelayTimeMs = options?.Value.MockAcsDeliveryReportDelayTimeMs ?? 2000;
         _acsDeliveryReportDelayTimeMs = configuration?.GetValue<int>("CommunicationServicesSettings:MockAcsDeliveryReportDelayTimeMs") ?? _acsDeliveryReportDelayTimeMs;
     }
 
