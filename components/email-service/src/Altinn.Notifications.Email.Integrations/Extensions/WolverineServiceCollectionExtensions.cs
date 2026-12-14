@@ -149,6 +149,7 @@ public static class WolverineServiceCollectionExtensions
     /// <param name="wolverineOptions">The Wolverine options to configure.</param>
     private static void AddEmailStatusCheckListener(WolverineSettings wolverineSettings, WolverineOptions wolverineOptions)
     {
+        // Dummy comment to trigger new deploy
         if (wolverineSettings.EmailStatusCheckListenerCount <= 0)
         {
             throw new InvalidOperationException(
