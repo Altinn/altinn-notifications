@@ -50,7 +50,7 @@ BEGIN
     SELECT processedstatus INTO order_status
     FROM notifications.orders
     WHERE _id = order_id
-    FOR UPDATE;
+    FOR NO KEY UPDATE;
 
     IF order_status IS NULL OR (order_status <> 'Processing'::orderprocessingstate AND order_status <> 'Processed'::orderprocessingstate) THEN
         RETURN false;
