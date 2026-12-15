@@ -1,5 +1,3 @@
-﻿using System.Text.Json;
-
 namespace Altinn.Notifications.Core.Models;
 
 /// <summary>
@@ -54,14 +52,5 @@ public class Sms
         Recipient = recipient;
         NotificationId = notificationId;
         Creator = creator;
-    }
-
-    /// <summary>
-    /// Serializes the <see cref="Sms"/> object to a JSON string.
-    /// </summary>
-    /// <returns>A JSON string representation of the <see cref="Sms"/> object.</returns>
-    public string Serialize()
-    {
-        return JsonSerializer.Serialize(this, JsonSerializerOptionsProvider.Options);
     }
 }
