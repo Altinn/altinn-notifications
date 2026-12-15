@@ -232,8 +232,8 @@ public class UtilTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Single(result);
-        Assert.Equal("op-valid", result[0].OperationId);
+        var single = Assert.Single(result);
+        Assert.Equal("op-valid", single.OperationId);
     }
 
     [Fact]
