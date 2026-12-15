@@ -697,7 +697,7 @@ public static class PostgreUtil
         """;
 
         const string insertEmailSql = """
-        CALL notifications.insertemailnotification_v2(
+        CALL notifications.insertemailnotification_v3(
             @orderid,
             @alternateid,
             @recipientorgno,
@@ -708,7 +708,8 @@ public static class PostgreUtil
             @result,
             @resulttime,
             @expirytime,
-            @totalattachmentsizebytes
+            @iscomposed,
+            @sendingtimepolicy
         )
         """;
 
@@ -737,6 +738,7 @@ public static class PostgreUtil
             """;
 
         long chainDbId;
+        long orderDbId;
         await using NpgsqlConnection connection = await DataSource.OpenConnectionAsync();
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
         try
@@ -762,12 +764,12 @@ public static class PostgreUtil
                 cmd.Parameters.AddWithValue("@type", NpgsqlTypes.NpgsqlDbType.Text, "Notification");
                 cmd.Parameters.AddWithValue("@processingstatus", NpgsqlTypes.NpgsqlDbType.Text, "Processing");
                 cmd.Parameters.AddWithValue("@orderchainid", NpgsqlTypes.NpgsqlDbType.Bigint, chainDbId);
-                await cmd.ExecuteNonQueryAsync();
+                orderDbId = (long)(await cmd.ExecuteScalarAsync())!;
             }
 
             await using (NpgsqlCommand cmd = new(insertEmailSql, connection, transaction))
             {
-                cmd.Parameters.AddWithValue("@orderid", NpgsqlTypes.NpgsqlDbType.Uuid, orderId);
+                cmd.Parameters.AddWithValue("@orderid", NpgsqlTypes.NpgsqlDbType.Bigint, orderDbId);
                 cmd.Parameters.AddWithValue("@alternateid", NpgsqlTypes.NpgsqlDbType.Uuid, notificationId);
                 cmd.Parameters.AddWithValue("@recipientorgno", DBNull.Value);
                 cmd.Parameters.AddWithValue("@recipientnin", DBNull.Value);
@@ -777,7 +779,8 @@ public static class PostgreUtil
                 cmd.Parameters.AddWithValue("@result", NpgsqlTypes.NpgsqlDbType.Text, "New");
                 cmd.Parameters.AddWithValue("@resulttime", NpgsqlTypes.NpgsqlDbType.TimestampTz, now);
                 cmd.Parameters.AddWithValue("@expirytime", NpgsqlTypes.NpgsqlDbType.TimestampTz, now.AddDays(1));
-                cmd.Parameters.AddWithValue("@totalattachmentsizebytes", NpgsqlTypes.NpgsqlDbType.Bigint, 0L);
+                cmd.Parameters.AddWithValue("@iscomposed", NpgsqlTypes.NpgsqlDbType.Boolean, false);
+                cmd.Parameters.AddWithValue("@sendingtimepolicy", NpgsqlTypes.NpgsqlDbType.Smallint, (short)1);
                 await cmd.ExecuteNonQueryAsync();
             }
 
@@ -861,7 +864,7 @@ public static class PostgreUtil
         """;
 
         const string insertSmsSql = """
-        CALL notifications.insertsmsnotification_v2(
+        CALL notifications.insertsmsnotification_v3(
             @orderid,
             @alternateid,
             @recipientorgno,
@@ -870,7 +873,8 @@ public static class PostgreUtil
             @customizedbody,
             @result,
             @resulttime,
-            @expirytime
+            @expirytime,
+            @sendingtimepolicy
         )
         """;
 
@@ -898,6 +902,7 @@ public static class PostgreUtil
             """;
 
         long chainDbId;
+        long orderDbId;
         await using NpgsqlConnection connection = await DataSource.OpenConnectionAsync();
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
         try
@@ -923,12 +928,12 @@ public static class PostgreUtil
                 cmd.Parameters.AddWithValue("@type", NpgsqlTypes.NpgsqlDbType.Text, "Notification");
                 cmd.Parameters.AddWithValue("@processingstatus", NpgsqlTypes.NpgsqlDbType.Text, "Processing");
                 cmd.Parameters.AddWithValue("@orderchainid", NpgsqlTypes.NpgsqlDbType.Bigint, chainDbId);
-                await cmd.ExecuteNonQueryAsync();
+                orderDbId = (long)(await cmd.ExecuteScalarAsync())!;
             }
 
             await using (NpgsqlCommand cmd = new(insertSmsSql, connection, transaction))
             {
-                cmd.Parameters.AddWithValue("@orderid", NpgsqlTypes.NpgsqlDbType.Uuid, orderId);
+                cmd.Parameters.AddWithValue("@orderid", NpgsqlTypes.NpgsqlDbType.Bigint, orderDbId);
                 cmd.Parameters.AddWithValue("@alternateid", NpgsqlTypes.NpgsqlDbType.Uuid, notificationId);
                 cmd.Parameters.AddWithValue("@recipientorgno", DBNull.Value);
                 cmd.Parameters.AddWithValue("@recipientnin", DBNull.Value);
@@ -937,6 +942,7 @@ public static class PostgreUtil
                 cmd.Parameters.AddWithValue("@result", NpgsqlTypes.NpgsqlDbType.Text, "New");
                 cmd.Parameters.AddWithValue("@resulttime", NpgsqlTypes.NpgsqlDbType.TimestampTz, now);
                 cmd.Parameters.AddWithValue("@expirytime", NpgsqlTypes.NpgsqlDbType.TimestampTz, now.AddDays(1));
+                cmd.Parameters.AddWithValue("@sendingtimepolicy", NpgsqlTypes.NpgsqlDbType.Smallint, (short)2);
                 await cmd.ExecuteNonQueryAsync();
             }
 
