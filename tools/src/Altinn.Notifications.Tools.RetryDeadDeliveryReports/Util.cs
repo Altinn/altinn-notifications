@@ -1,6 +1,7 @@
 ﻿using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Persistence;
+using System.Text.Json;
 
 namespace Altinn.Notifications.Tools.RetryDeadDeliveryReports;
 
@@ -12,7 +13,7 @@ public static class Util
     {
         try
         {
-            var emailSendOperationResult = EmailSendOperationResult.Deserialize(report.DeliveryReport);
+            var emailSendOperationResult = JsonSerializer.Deserialize<EmailSendOperationResult>(report.DeliveryReport);
             return emailSendOperationResult;
         }
         catch (Exception ex)

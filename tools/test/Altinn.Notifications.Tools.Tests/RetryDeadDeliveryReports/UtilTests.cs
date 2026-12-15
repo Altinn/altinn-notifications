@@ -1,7 +1,5 @@
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Text.Json;
+
 using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Notification;
@@ -32,7 +30,7 @@ public class UtilTests
             Resolved = false,
             AttemptCount = 3,
             Channel = DeliveryReportChannel.AzureCommunicationServices,
-            DeliveryReport = emailResult.Serialize(),
+            DeliveryReport = JsonSerializer.Serialize(emailResult),
             Reason = Util.RetryExceededReason
         };
 
@@ -143,7 +141,7 @@ public class UtilTests
                 Resolved = false,
                 AttemptCount = 3,
                 Channel = DeliveryReportChannel.AzureCommunicationServices,
-                DeliveryReport = emailResult1.Serialize(),
+                DeliveryReport = JsonSerializer.Serialize(emailResult1),
                 Reason = Util.RetryExceededReason
             },
             new DeadDeliveryReport
@@ -153,7 +151,7 @@ public class UtilTests
                 Resolved = false,
                 AttemptCount = 5,
                 Channel = DeliveryReportChannel.AzureCommunicationServices,
-                DeliveryReport = emailResult2.Serialize(),
+                DeliveryReport = JsonSerializer.Serialize(emailResult2),
                 Reason = Util.RetryExceededReason
             }
         };
@@ -201,7 +199,7 @@ public class UtilTests
                 Resolved = false,
                 AttemptCount = 3,
                 Channel = DeliveryReportChannel.AzureCommunicationServices,
-                DeliveryReport = validEmailResult.Serialize(),
+                DeliveryReport = JsonSerializer.Serialize(validEmailResult),
                 Reason = Util.RetryExceededReason
             },
             new DeadDeliveryReport
