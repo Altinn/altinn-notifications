@@ -10,7 +10,7 @@ The starting point for both transformations is the `swagger.json` file generated
 
 ## Key changes for docs.altinn.no (`transform.jq`)
 - **OpenAPI Version**: Sets the version to `3.0.3`.
-- **Security**: Keeps the `bearerAuth` scheme (HTTP bearer, JWT) and the per-operation `security` requirements, so that Swagger UI on the docs site offers *Authorize*/*Try it out* and code generators produce clients that send a bearer token. The authorization policy names that Swashbuckle puts in each requirement (e.g. `ComposedEmailCreateScope`) are replaced with an empty array, since OpenAPI only allows scope lists for `oauth2` and `openIdConnect` schemes. Any top-level `security` is removed.
+- **Security**: Keeps the `bearerAuth` scheme (HTTP bearer, JWT) and the per-operation `security` requirements, so that the spec states that every endpoint requires a bearer token and code generators produce clients that send one. The authorization policy names that Swashbuckle puts in each requirement (e.g. `ComposedEmailCreateScope`) are replaced with an empty array, since OpenAPI only allows scope lists for `oauth2` and `openIdConnect` schemes. Any top-level `security` is removed.
 - **Path Prefix**: Strips the `/notifications/api/v1` prefix from all API paths.
 - **Tag Normalization**: Renames Swashbuckle-generated controller tags before endpoint categorization applies:
   - `InstantOrders` → `Instant Orders` (preserved for `/instant/sms` and `/instant/email`)
