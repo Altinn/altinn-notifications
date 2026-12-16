@@ -1,4 +1,5 @@
-﻿using Altinn.Notifications.Core.Models;
+﻿using Altinn.Notifications.Core;
+using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Persistence;
 using System.Text.Json;
@@ -13,7 +14,7 @@ public static class Util
     {
         try
         {
-            var emailSendOperationResult = JsonSerializer.Deserialize<EmailSendOperationResult>(report.DeliveryReport);
+            var emailSendOperationResult = JsonSerializer.Deserialize<EmailSendOperationResult>(report.DeliveryReport, JsonSerializerOptionsProvider.Options);
             return emailSendOperationResult;
         }
         catch (Exception ex)
