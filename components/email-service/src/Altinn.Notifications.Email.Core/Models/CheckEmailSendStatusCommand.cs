@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Altinn.Notifications.Email.Core.Models;
 
 /// <summary>
@@ -9,9 +11,21 @@ namespace Altinn.Notifications.Email.Core.Models;
 public class CheckEmailSendStatusCommand
 {
     /// <summary>
-    /// Gets the email notification alternate ID, which is also used as the ACS operation identifier.
+    /// Gets the email notification alternate ID, which is also used as the ACS operation identifier for new sends.
     /// </summary>
-    public required Guid AlternateId { get; init; }
+    public Guid AlternateId { get; init; }
+
+    /// <summary>
+    /// Gets the notification ID carried by status checks queued before alternate IDs became ACS operation IDs.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? NotificationId { get; init; }
+
+    /// <summary>
+    /// Gets the ACS operation ID carried by legacy status checks.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SendOperationId { get; init; }
 
     /// <summary>
     /// Gets the UTC timestamp of the most recent status poll against ACS.

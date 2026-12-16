@@ -346,15 +346,17 @@ public sealed class EmailDeliveryReportHandlerTests : IDisposable
         Assert.Equal("mail.example.com", capturedTags["email.recipient_mail_server"]);
     }
 
-    [Fact]
-    public async Task Handle_MissingMessageId_ThrowsAndDoesNotEmitMetric()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Handle_MissingMessageId_ThrowsAndDoesNotEmitMetric(string messageId)
     {
         // Arrange
         int measurementCount = 0;
 
         using var listener = CreateListener((_, _, _) => measurementCount++);
 
-        var command = BuildCommand(messageId: string.Empty);
+        var command = BuildCommand(messageId: messageId);
 
         // Act & Assert
         await Assert.ThrowsAsync<InvalidDeliveryReportException>(() =>
@@ -367,19 +369,119 @@ public sealed class EmailDeliveryReportHandlerTests : IDisposable
         Assert.Equal(0, measurementCount);
     }
 
-    [Fact]
-    public async Task Handle_InvalidMessageId_ThrowsAndDoesNotUpdateNotification()
+    [Theory]
+    [InlineData("legacy-operation-id")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task Handle_NonAlternateId_UsesOperationIdLookup(string messageId)
     {
-        var command = BuildCommand(messageId: "not-a-guid");
+        var command = BuildCommand(messageId, status: "Delivered");
 
-        await Assert.ThrowsAsync<InvalidDeliveryReportException>(() =>
-            EmailDeliveryReportHandler.Handle(
-                command,
-                _serviceMock.Object,
-                _metrics,
-                NullLogger.Instance));
+        await EmailDeliveryReportHandler.Handle(command, _serviceMock.Object, _metrics, NullLogger.Instance);
 
-        _serviceMock.Verify(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()), Times.Never);
+        _serviceMock.Verify(
+            s => s.UpdateSendStatus(It.Is<EmailSendOperationResult>(r =>
+                r.NotificationId == null && r.OperationId == messageId &&
+                r.SendResult == EmailNotificationResultType.Delivered && r.DeliveryReport != null)),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_AlternateIdNotFound_UsesOperationIdAndPreservesReport()
+    {
+        Guid alternateId = Guid.NewGuid();
+        string messageId = alternateId.ToString();
+        var command = BuildCommand(messageId, status: "Bounced");
+        var attempts = new List<EmailSendOperationResult>();
+        int measurementCount = 0;
+        using var listener = CreateListener((_, _, _) => measurementCount++);
+        _serviceMock.Setup(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()))
+            .Callback<EmailSendOperationResult>(attempts.Add)
+            .Returns<EmailSendOperationResult>(r => r.NotificationId.HasValue
+                ? Task.FromException(new NotificationNotFoundException(NotificationChannel.Email, messageId, SendStatusIdentifierType.NotificationId))
+                : Task.CompletedTask);
+
+        await EmailDeliveryReportHandler.Handle(command, _serviceMock.Object, _metrics, NullLogger.Instance);
+
+        Assert.Equal(2, attempts.Count);
+        Assert.Equal(alternateId, attempts[0].NotificationId);
+        Assert.Null(attempts[1].NotificationId);
+        Assert.All(attempts, attempt =>
+        {
+            Assert.Equal(messageId, attempt.OperationId);
+            Assert.Equal(EmailNotificationResultType.Failed_Bounced, attempt.SendResult);
+            using var report = JsonDocument.Parse(Assert.IsType<string>(attempt.DeliveryReport));
+            Assert.Equal(messageId, report.RootElement.GetProperty("messageId").GetString());
+            Assert.Equal("Bounced", report.RootElement.GetProperty("status").GetString());
+        });
+        Assert.Equal(1, measurementCount);
+    }
+
+    [Fact]
+    public async Task Handle_BothIdentifiersNotFound_PropagatesOperationIdNotFound()
+    {
+        string messageId = Guid.NewGuid().ToString();
+        var alternateNotFound = new NotificationNotFoundException(NotificationChannel.Email, messageId, SendStatusIdentifierType.NotificationId);
+        var operationNotFound = new NotificationNotFoundException(NotificationChannel.Email, messageId, SendStatusIdentifierType.OperationId);
+        _serviceMock.SetupSequence(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()))
+            .ThrowsAsync(alternateNotFound)
+            .ThrowsAsync(operationNotFound);
+        int measurementCount = 0;
+        using var listener = CreateListener((_, _, _) => measurementCount++);
+
+        var exception = await Assert.ThrowsAsync<NotificationNotFoundException>(() =>
+            EmailDeliveryReportHandler.Handle(BuildCommand(messageId), _serviceMock.Object, _metrics, NullLogger.Instance));
+
+        Assert.Same(operationNotFound, exception);
+        Assert.Equal(0, measurementCount);
+    }
+
+    [Theory]
+    [InlineData(NotificationChannel.Sms, SendStatusIdentifierType.NotificationId, true)]
+    [InlineData(NotificationChannel.Email, SendStatusIdentifierType.OperationId, true)]
+    [InlineData(NotificationChannel.Email, SendStatusIdentifierType.NotificationId, false)]
+    public async Task Handle_UnrelatedNotFound_DoesNotTryOperationId(
+        NotificationChannel channel,
+        SendStatusIdentifierType identifierType,
+        bool matchingIdentifier)
+    {
+        string messageId = Guid.NewGuid().ToString();
+        string identifier = matchingIdentifier ? messageId : Guid.NewGuid().ToString();
+        var notFound = new NotificationNotFoundException(channel, identifier, identifierType);
+        _serviceMock.Setup(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>())).ThrowsAsync(notFound);
+
+        var exception = await Assert.ThrowsAsync<NotificationNotFoundException>(() =>
+            EmailDeliveryReportHandler.Handle(BuildCommand(messageId), _serviceMock.Object, _metrics, NullLogger.Instance));
+
+        Assert.Same(notFound, exception);
+        _serviceMock.Verify(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_AlternateIdExpired_DoesNotTryOperationId()
+    {
+        string messageId = Guid.NewGuid().ToString();
+        var expired = new NotificationExpiredException(NotificationChannel.Email, messageId, SendStatusIdentifierType.NotificationId);
+        _serviceMock.Setup(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>())).ThrowsAsync(expired);
+
+        var exception = await Assert.ThrowsAsync<NotificationExpiredException>(() =>
+            EmailDeliveryReportHandler.Handle(BuildCommand(messageId), _serviceMock.Object, _metrics, NullLogger.Instance));
+
+        Assert.Same(expired, exception);
+        _serviceMock.Verify(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_AlternateIdUpdateFails_DoesNotTryOperationId()
+    {
+        string messageId = Guid.NewGuid().ToString();
+        var error = new InvalidOperationException("Database failure");
+        _serviceMock.Setup(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>())).ThrowsAsync(error);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            EmailDeliveryReportHandler.Handle(BuildCommand(messageId), _serviceMock.Object, _metrics, NullLogger.Instance));
+
+        Assert.Same(error, exception);
+        _serviceMock.Verify(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()), Times.Once);
     }
 
     [Fact]

@@ -38,7 +38,7 @@ public class EmailServiceClientTests(EmailServiceClientTests.KestrelAcsMockFacto
         var client = CreateClient(AcsMockFactory.AccessKey);
 
         var sent = await client.SendEmail(NewEmail(recipient), TestContext.Current.CancellationToken);
-        string operationId = sent.Match(id => id, error => throw new InvalidOperationException(error.SendResult.ToString()));
+        Guid operationId = sent.Match(id => id, error => throw new InvalidOperationException(error.SendResult.ToString()));
 
         Assert.Equal(expected, await client.GetOperationUpdate(operationId));
     }

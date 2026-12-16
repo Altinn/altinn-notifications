@@ -33,7 +33,7 @@ public interface IEmailServiceClient
     /// <summary>
     /// Retrieves the current delivery status of a previously submitted email send operation.
     /// </summary>
-    /// <param name="alternateId">The email notification alternate ID used as the ACS operation ID.</param>
+    /// <param name="operationId">The ACS operation ID, either the notification alternate ID or a legacy ACS-assigned ID.</param>
     /// <returns>The current send result for the operation.</returns>
-    Task<EmailSendResult> GetOperationUpdate(Guid alternateId);
+    Task<EmailSendResult> GetOperationUpdate(string operationId);
 }

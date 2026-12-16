@@ -29,20 +29,44 @@ public static class CheckEmailSendStatusHandler
         IEmailServiceClient emailService,
         IEmailSendResultDispatcher sendResultDispatcher)
     {
-        if (checkEmailSendStatusCommand.AlternateId == Guid.Empty)
+        bool isLegacy = checkEmailSendStatusCommand.NotificationId.HasValue || checkEmailSendStatusCommand.SendOperationId is not null;
+        Guid notificationId;
+        string operationId;
+        if (isLegacy)
         {
-            throw new ArgumentException("AlternateId cannot be empty.", nameof(checkEmailSendStatusCommand));
+            if (!checkEmailSendStatusCommand.NotificationId.HasValue || checkEmailSendStatusCommand.NotificationId == Guid.Empty)
+            {
+                throw new ArgumentException("NotificationId cannot be empty.", nameof(checkEmailSendStatusCommand));
+            }
+
+            if (string.IsNullOrWhiteSpace(checkEmailSendStatusCommand.SendOperationId))
+            {
+                throw new ArgumentException("SendOperationId cannot be null, empty, or whitespace.", nameof(checkEmailSendStatusCommand));
+            }
+
+            notificationId = checkEmailSendStatusCommand.NotificationId.Value;
+            operationId = checkEmailSendStatusCommand.SendOperationId;
+        }
+        else
+        {
+            if (checkEmailSendStatusCommand.AlternateId == Guid.Empty)
+            {
+                throw new ArgumentException("AlternateId cannot be empty.", nameof(checkEmailSendStatusCommand));
+            }
+
+            notificationId = checkEmailSendStatusCommand.AlternateId;
+            operationId = checkEmailSendStatusCommand.AlternateId.ToString();
         }
 
-        EmailSendResult sendResult = await emailService.GetOperationUpdate(checkEmailSendStatusCommand.AlternateId);
+        EmailSendResult sendResult = await emailService.GetOperationUpdate(operationId);
 
         if (sendResult != EmailSendResult.Sending)
         {
             var operationResult = new SendOperationResult
             {
                 SendResult = sendResult,
-                OperationId = checkEmailSendStatusCommand.AlternateId.ToString(),
-                NotificationId = checkEmailSendStatusCommand.AlternateId,
+                OperationId = operationId,
+                NotificationId = notificationId,
                 TotalAttachmentSizeBytes = checkEmailSendStatusCommand.TotalAttachmentSizeBytes
             };
 
@@ -54,6 +78,8 @@ public static class CheckEmailSendStatusHandler
             {
                 LastCheckedAtUtc = dateTime.UtcNow(),
                 AlternateId = checkEmailSendStatusCommand.AlternateId,
+                NotificationId = checkEmailSendStatusCommand.NotificationId,
+                SendOperationId = checkEmailSendStatusCommand.SendOperationId,
                 TotalAttachmentSizeBytes = checkEmailSendStatusCommand.TotalAttachmentSizeBytes
             };
 

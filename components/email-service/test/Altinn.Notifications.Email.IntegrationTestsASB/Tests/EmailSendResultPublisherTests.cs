@@ -57,7 +57,7 @@ public class EmailSendResultPublisherTests(IntegrationTestEmailContainersFixture
 
         var webHost = _fixture.WebHost;
         emailClientMock
-            .Setup(e => e.GetOperationUpdate(command.AlternateId))
+            .Setup(e => e.GetOperationUpdate(command.AlternateId.ToString()))
             .ReturnsAsync(terminalResult);
 
         string checkQueueName = webHost.WolverineSettings!.EmailStatusCheckQueueName;

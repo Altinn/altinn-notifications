@@ -127,11 +127,20 @@ public class EmailServiceClient : IEmailServiceClient
     /// <summary>
     /// Check the email sending operation status using the notification alternate ID.
     /// </summary>
-    /// <param name="alternateId">The email notification alternate ID used as the ACS operation identifier.</param>
-    /// <returns>An email send result</returns>
-    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(Guid alternateId)
+    /// <param name="operationId">The notification alternate ID used as the ACS operation identifier.</param>
+    /// <returns>An email send result.</returns>
+    public Task<Core.Status.EmailSendResult> GetOperationUpdate(Guid operationId)
     {
-        string operationId = alternateId.ToString();
+        return GetOperationUpdate(operationId.ToString());
+    }
+
+    /// <summary>
+    /// Check the email sending operation status using the ACS operation ID.
+    /// </summary>
+    /// <param name="operationId">The ACS operation identifier.</param>
+    /// <returns>An email send result</returns>
+    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(string operationId)
+    {
         var operation = new EmailSendOperation(operationId, _emailClient);
         try
         {

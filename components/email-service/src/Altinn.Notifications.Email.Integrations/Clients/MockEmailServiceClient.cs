@@ -54,7 +54,7 @@ public class MockEmailServiceClient : IEmailServiceClient
     }
 
     /// <inheritdoc/>
-    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(Guid alternateId)
+    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(string operationId)
     {
         using (Activity? activity = Activity.Current?.Source.StartActivity("MockGetOperationUpdate"))
         {
@@ -67,7 +67,7 @@ public class MockEmailServiceClient : IEmailServiceClient
         _ = Task.Run(async () =>
         {
             await Task.Delay(_acsDeliveryReportDelayTimeMs);
-            await new DeliveryReportPublisher(_serviceProvider).DispatchAsync(alternateId, traceParent, traceState);
+            await new DeliveryReportPublisher(_serviceProvider).DispatchAsync(operationId, traceParent, traceState);
         });
 
         return Core.Status.EmailSendResult.Delivered;
@@ -93,7 +93,7 @@ public class DeliveryReportPublisher : Shared.Publishers.WolverinePublisher
     /// Dispatches a mock ACS delivery report event to the message bus.
     /// </summary>
     /// <returns></returns>
-    public async Task DispatchAsync(Guid alternateId, string? traceParent = null, string? traceState = null)
+    public async Task DispatchAsync(string operationId, string? traceParent = null, string? traceState = null)
     {
         var command = new MockEmailDeliveryReportCommand
         {
@@ -101,8 +101,8 @@ public class DeliveryReportPublisher : Shared.Publishers.WolverinePublisher
             {
                 Sender = "noreply@altinn.cloud",
                 Recipient = "nullstilt@altinn.xyz",
-                InternetMessageId = $"InternetMessageId-{alternateId}",
-                MessageId = alternateId,
+                InternetMessageId = $"InternetMessageId-{operationId}",
+                MessageId = operationId,
                 Status = "Delivered",
                 DeliveryStatusDetails = new DeliveryStatusDetails
                 {
@@ -224,7 +224,7 @@ public class EmailDeliveryData
     /// Gets or sets the unique identifier for the message.
     /// </summary>
     [JsonPropertyName("messageId")]
-    public Guid MessageId { get; set; }
+    public string MessageId { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the delivery status of the email.

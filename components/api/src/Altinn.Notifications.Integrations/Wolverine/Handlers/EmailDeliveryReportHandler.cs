@@ -42,10 +42,10 @@ public static class EmailDeliveryReportHandler
             switch (systemEvent)
             {
                 case AcsEmailDeliveryReportReceivedEventData deliveryReport:
-                    if (!Guid.TryParse(deliveryReport.MessageId, out Guid alternateId))
+                    if (string.IsNullOrWhiteSpace(deliveryReport.MessageId))
                     {
-                        logger.LogError("Received delivery report with invalid MessageId. Subject: {Subject}", eventGridEvent.Subject);
-                        throw new InvalidDeliveryReportException("Received delivery report with an invalid MessageId");
+                        logger.LogError("Received delivery report with missing MessageId. Subject: {Subject}", eventGridEvent.Subject);
+                        throw new InvalidDeliveryReportException("Received delivery report with missing MessageId");
                     }
 
                     EmailNotificationResultType sendResult;
@@ -64,8 +64,8 @@ public static class EmailDeliveryReportHandler
                         deliveryReport.MessageId,
                         deliveryReport.Status);
 
-                    await HandleDeliveryReport(emailNotificationService, deliveryReport, sendResult, alternateId);
-                    
+                    await HandleDeliveryReport(emailNotificationService, deliveryReport, sendResult, logger);
+
                     metrics.RecordEmailDeliveryReport(
                         status: deliveryReport.Status?.ToString(),
                         statusMessage: deliveryReport.DeliveryStatusDetails?.StatusMessage,
@@ -152,16 +152,38 @@ public static class EmailDeliveryReportHandler
         IEmailNotificationService emailNotificationService,
         AcsEmailDeliveryReportReceivedEventData deliveryReport,
         EmailNotificationResultType sendResult,
-        Guid alternateId)
+        ILogger logger)
     {
-        var operationResult = new EmailSendOperationResult
+        string messageId = deliveryReport.MessageId;
+        string serializedReport = JsonSerializer.Serialize(deliveryReport, JsonSerializerOptionsProvider.Options);
+        if (Guid.TryParse(messageId, out Guid alternateId) && alternateId != Guid.Empty)
         {
-            NotificationId = alternateId,
-            OperationId = deliveryReport.MessageId,
-            SendResult = sendResult,
-            DeliveryReport = JsonSerializer.Serialize(deliveryReport, JsonSerializerOptionsProvider.Options)
-        };
+            var alternateIdResult = new EmailSendOperationResult
+            {
+                NotificationId = alternateId,
+                OperationId = messageId,
+                SendResult = sendResult,
+                DeliveryReport = serializedReport
+            };
 
-        await emailNotificationService.UpdateSendStatus(operationResult);
+            try
+            {
+                await emailNotificationService.UpdateSendStatus(alternateIdResult);
+                return;
+            }
+            catch (NotificationNotFoundException ex) when (ex.Channel == NotificationChannel.Email &&
+                ex.IdentifierType == SendStatusIdentifierType.NotificationId && ex.Identifier == alternateId.ToString())
+            {
+                logger.LogDebug("No email notification found for alternate ID {AlternateId}; trying the legacy operation ID lookup.", alternateId);
+            }
+        }
+
+        var operationIdResult = new EmailSendOperationResult
+        {
+            OperationId = messageId,
+            SendResult = sendResult,
+            DeliveryReport = serializedReport
+        };
+        await emailNotificationService.UpdateSendStatus(operationIdResult);
     }
 }

@@ -28,10 +28,9 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
 
-        // Arrange - Create notification and use its alternateId as the ACS operation ID.
+        // Arrange - A new report can arrive before an operation ID has been stored.
         var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
         string operationId = notification.Id.ToString();
-        await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
 
         // Act - Send a raw EventGrid delivery report to the queue (simulates ACS + Event Grid)
         string queueName = factory.WolverineSettings!.EmailDeliveryReportQueueName;
@@ -60,6 +59,52 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
             "SELECT operationid FROM notifications.emailnotifications WHERE alternateid = $1",
             new NpgsqlParameter { Value = notification.Id });
         Assert.Equal(operationId, actualOperationId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EmailDeliveryReport_LegacyOperationId_UpdatesNotificationAndPersistsReport(bool guidOperationId)
+    {
+        _fixture.ResetInstalledMocks();
+        var factory = _fixture.WebHost;
+        var (order, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
+        string operationId = guidOperationId ? Guid.NewGuid().ToString() : $"legacy-{Guid.NewGuid()}";
+        await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
+
+        string queueName = factory.WolverineSettings!.EmailDeliveryReportQueueName;
+        await _fixture.DrainQueueAsync(queueName);
+        await SendDeliveryReportAsync(queueName, operationId, "Delivered");
+
+        bool updated = await WaitForUtils.WaitForAsync(
+            async () => await PostgreUtil.RunSqlReturnOutput<string>(
+                _fixture.PostgresConnectionString,
+                "SELECT result::text FROM notifications.emailnotifications WHERE alternateid = $1",
+                new NpgsqlParameter { Value = notification.Id }) == "Delivered",
+            maxAttempts: 20,
+            delayMs: 500,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(updated, "The legacy report should update the notification by operation ID.");
+
+        const string query = """
+            SELECT result::text, operationid, deliveryreport ->> 'messageId', deliveryreport ->> 'status',
+                   (SELECT count(*) FROM notifications.notificationlog WHERE notificationid = $1),
+                   (SELECT count(*) FROM notifications.statusfeed s
+                    JOIN notifications.orders o ON o._id = s.orderid WHERE o.alternateid = $2)
+            FROM notifications.emailnotifications WHERE alternateid = $1
+            """;
+        await using var dataSource = NpgsqlDataSource.Create(_fixture.PostgresConnectionString);
+        await using var command = dataSource.CreateCommand(query);
+        command.Parameters.AddWithValue(notification.Id);
+        command.Parameters.AddWithValue(order.Id);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Delivered", reader.GetString(0));
+        Assert.Equal(operationId, reader.GetString(1));
+        Assert.Equal(operationId, reader.GetString(2));
+        Assert.Equal("Delivered", reader.GetString(3));
+        Assert.Equal(1L, reader.GetInt64(4));
+        Assert.Equal(1L, reader.GetInt64(5));
     }
 
     [Fact]
