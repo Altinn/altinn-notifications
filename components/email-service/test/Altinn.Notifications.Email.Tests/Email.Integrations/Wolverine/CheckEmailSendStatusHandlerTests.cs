@@ -14,37 +14,18 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations.Wolverine;
 
 public class CheckEmailSendStatusHandlerTests
 {
-    private static CheckEmailSendStatusCommand ValidCommand(Guid? notificationId = null, string operationId = "op-123", long? totalAttachmentSizeBytes = null) =>
+    private static CheckEmailSendStatusCommand ValidCommand(Guid? alternateId = null, long? totalAttachmentSizeBytes = null) =>
         new()
         {
-            SendOperationId = operationId,
+            AlternateId = alternateId ?? Guid.NewGuid(),
             LastCheckedAtUtc = DateTime.UtcNow,
-            NotificationId = notificationId ?? Guid.NewGuid(),
             TotalAttachmentSizeBytes = totalAttachmentSizeBytes
         };
 
     [Fact]
-    public async Task Handle_EmptyNotificationId_ThrowsArgumentException()
+    public async Task Handle_EmptyAlternateId_ThrowsArgumentException()
     {
-        var command = ValidCommand(notificationId: Guid.Empty);
-
-        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
-            CheckEmailSendStatusHandler.Handle(
-                command,
-                Mock.Of<IDateTimeService>(),
-                Mock.Of<IMessageContext>(),
-                Mock.Of<IEmailServiceClient>(),
-                Mock.Of<IEmailSendResultDispatcher>()));
-
-        Assert.Equal("checkEmailSendStatusCommand", ex.ParamName);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task Handle_EmptyOrWhitespaceSendOperationId_ThrowsArgumentException(string operationId)
-    {
-        var command = ValidCommand(operationId: operationId);
+        var command = ValidCommand(alternateId: Guid.Empty);
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
             CheckEmailSendStatusHandler.Handle(
@@ -74,7 +55,7 @@ public class CheckEmailSendStatusHandlerTests
         var command = ValidCommand(totalAttachmentSizeBytes: 12345);
 
         var clientMock = new Mock<IEmailServiceClient>();
-        clientMock.Setup(c => c.GetOperationUpdate(command.SendOperationId))
+        clientMock.Setup(c => c.GetOperationUpdate(command.AlternateId))
             .ReturnsAsync(terminalResult);
 
         SendOperationResult? capturedResult = null;
@@ -96,8 +77,8 @@ public class CheckEmailSendStatusHandlerTests
         dispatcherMock.Verify(d => d.DispatchAsync(It.IsAny<SendOperationResult>()), Times.Once);
         Assert.NotNull(capturedResult);
         Assert.Equal(terminalResult, capturedResult.SendResult);
-        Assert.Equal(command.SendOperationId, capturedResult.OperationId);
-        Assert.Equal(command.NotificationId, capturedResult.NotificationId);
+        Assert.Equal(command.AlternateId.ToString(), capturedResult.OperationId);
+        Assert.Equal(command.AlternateId, capturedResult.NotificationId);
         Assert.Equal(command.TotalAttachmentSizeBytes, capturedResult.TotalAttachmentSizeBytes);
     }
 
@@ -108,7 +89,7 @@ public class CheckEmailSendStatusHandlerTests
         var command = ValidCommand();
 
         var clientMock = new Mock<IEmailServiceClient>();
-        clientMock.Setup(c => c.GetOperationUpdate(command.SendOperationId))
+        clientMock.Setup(c => c.GetOperationUpdate(command.AlternateId))
             .ReturnsAsync(EmailSendResult.Delivered);
 
         var messageContextMock = new Mock<IMessageContext>();
@@ -135,7 +116,7 @@ public class CheckEmailSendStatusHandlerTests
         var fixedTime = new DateTime(2025, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
         var clientMock = new Mock<IEmailServiceClient>();
-        clientMock.Setup(c => c.GetOperationUpdate(command.SendOperationId))
+        clientMock.Setup(c => c.GetOperationUpdate(command.AlternateId))
             .ReturnsAsync(EmailSendResult.Sending);
 
         var dateTimeMock = new Mock<IDateTimeService>();
@@ -158,8 +139,7 @@ public class CheckEmailSendStatusHandlerTests
         messageContextMock.Verify(
             m => m.PublishAsync(
                 It.Is<CheckEmailSendStatusCommand>(c =>
-                    c.NotificationId == command.NotificationId &&
-                    c.SendOperationId == command.SendOperationId &&
+                    c.AlternateId == command.AlternateId &&
                     c.LastCheckedAtUtc == fixedTime &&
                     c.TotalAttachmentSizeBytes == command.TotalAttachmentSizeBytes),
                 It.Is<DeliveryOptions?>(o => o != null && o.ScheduleDelay == TimeSpan.FromMilliseconds(8000))),

@@ -32,11 +32,10 @@ public class MockEmailServiceClient : IEmailServiceClient
     }
 
     /// <inheritdoc/>
-    public async Task<Result<string, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
+    public async Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
     {
         using Activity? activity = Activity.Current?.Source.StartActivity("MockSendEmail");
-        string operationId = email.NotificationId.ToString();
-        Result<string, EmailClientErrorResponse> result = operationId;
+        Result<Guid, EmailClientErrorResponse> result = email.NotificationId;
         await Task.Delay(AcsSendExecutionTimeMs, cancellationToken);
         return result;
     }
@@ -45,18 +44,17 @@ public class MockEmailServiceClient : IEmailServiceClient
     public async Task<Result<ComposedEmailSendResult, EmailClientErrorResponse>> SendComposedEmail(ComposedEmail email, CancellationToken cancellationToken = default)
     {
         using Activity? activity = Activity.Current?.Source.StartActivity("MockSendComposedEmail");
-        string operationId = Guid.NewGuid().ToString() + "_" + email.NotificationId.ToString();
         await Task.Delay(AcsSendExecutionTimeMs, cancellationToken);
 
         return new ComposedEmailSendResult
         {
-            OperationId = operationId,
+            AlternateId = email.NotificationId,
             TotalAttachmentSizeBytes = 0
         };
     }
 
     /// <inheritdoc/>
-    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(string operationId)
+    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(Guid alternateId)
     {
         using (Activity? activity = Activity.Current?.Source.StartActivity("MockGetOperationUpdate"))
         {
@@ -69,7 +67,7 @@ public class MockEmailServiceClient : IEmailServiceClient
         _ = Task.Run(async () =>
         {
             await Task.Delay(_acsDeliveryReportDelayTimeMs);
-            await new DeliveryReportPublisher(_serviceProvider).DispatchAsync(operationId, traceParent, traceState);
+            await new DeliveryReportPublisher(_serviceProvider).DispatchAsync(alternateId, traceParent, traceState);
         });
 
         return Core.Status.EmailSendResult.Delivered;
@@ -95,7 +93,7 @@ public class DeliveryReportPublisher : Shared.Publishers.WolverinePublisher
     /// Dispatches a mock ACS delivery report event to the message bus.
     /// </summary>
     /// <returns></returns>
-    public async Task DispatchAsync(string operationId, string? traceParent = null, string? traceState = null)
+    public async Task DispatchAsync(Guid alternateId, string? traceParent = null, string? traceState = null)
     {
         var command = new MockEmailDeliveryReportCommand
         {
@@ -103,8 +101,8 @@ public class DeliveryReportPublisher : Shared.Publishers.WolverinePublisher
             {
                 Sender = "noreply@altinn.cloud",
                 Recipient = "nullstilt@altinn.xyz",
-                InternetMessageId = $"InternetMessageId-{operationId}",
-                MessageId = Guid.Parse(operationId),
+                InternetMessageId = $"InternetMessageId-{alternateId}",
+                MessageId = alternateId,
                 Status = "Delivered",
                 DeliveryStatusDetails = new DeliveryStatusDetails
                 {

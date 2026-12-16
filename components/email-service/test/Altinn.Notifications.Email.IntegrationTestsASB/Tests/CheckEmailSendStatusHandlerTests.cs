@@ -32,8 +32,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
 
     private static CheckEmailSendStatusCommand ValidCommand() => new()
     {
-        NotificationId = Guid.NewGuid(),
-        SendOperationId = Guid.NewGuid().ToString(),
+        AlternateId = Guid.NewGuid(),
         LastCheckedAtUtc = DateTime.UtcNow
     };
 
@@ -50,7 +49,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
 
         var webHost = _fixture.WebHost;
         emailClientMock
-            .Setup(c => c.GetOperationUpdate(command.SendOperationId))
+            .Setup(c => c.GetOperationUpdate(command.AlternateId))
             .ReturnsAsync(terminalResult);
         await _fixture.DrainQueueAsync(EmailStatusCheckQueueName);
         await _fixture.DrainQueueAsync(EmailSendResultQueueName);
@@ -68,8 +67,8 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
 
         var statusCommand = JsonSerializer.Deserialize<EmailSendResultCommand>(receivedMessage.Body.ToString());
         Assert.NotNull(statusCommand);
-        Assert.Equal(command.NotificationId, statusCommand.NotificationId);
-        Assert.Equal(command.SendOperationId, statusCommand.OperationId);
+        Assert.Equal(command.AlternateId, statusCommand.NotificationId);
+        Assert.Equal(command.AlternateId.ToString(), statusCommand.OperationId);
         Assert.Equal(terminalResult.ToString(), statusCommand.SendResult);
     }
 
@@ -82,7 +81,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
         var command = ValidCommand();
 
         emailClientMock
-            .Setup(c => c.GetOperationUpdate(command.SendOperationId))
+            .Setup(c => c.GetOperationUpdate(command.AlternateId))
             .Callback(() =>
             {
                 Interlocked.Increment(ref attemptCount);
@@ -127,8 +126,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
         // Act - NotificationId = Guid.Empty triggers ArgumentException in the handler guard clause
         await webHost.SendToQueueAsync(EmailStatusCheckQueueName, new CheckEmailSendStatusCommand
         {
-            NotificationId = Guid.Empty,
-            SendOperationId = Guid.NewGuid().ToString(),
+            AlternateId = Guid.Empty,
             LastCheckedAtUtc = DateTime.UtcNow
         });
 
@@ -141,17 +139,16 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
     }
 
     [Fact]
-    public async Task CheckEmailSendStatus_WhenSendOperationIdIsEmpty_GoesToDeadLetterQueueWithoutRetry()
+    public async Task CheckEmailSendStatus_WhenAlternateIdIsEmpty_GoesToDeadLetterQueueWithoutRetry()
     {
         var webHost = _fixture.WebHost;
         await _fixture.DrainQueueAsync(EmailStatusCheckQueueName);
 
-        // Act - SendOperationId = string.Empty triggers ArgumentException in the handler guard clause.
+        // Act - AlternateId = Guid.Empty triggers ArgumentException in the handler guard clause.
         // ArgumentException is not in the CheckEmailSendStatusHandlerPolicy chain → DLQ immediately.
         await webHost.SendToQueueAsync(EmailStatusCheckQueueName, new CheckEmailSendStatusCommand
         {
-            NotificationId = Guid.NewGuid(),
-            SendOperationId = string.Empty,
+            AlternateId = Guid.Empty,
             LastCheckedAtUtc = DateTime.UtcNow
         });
 

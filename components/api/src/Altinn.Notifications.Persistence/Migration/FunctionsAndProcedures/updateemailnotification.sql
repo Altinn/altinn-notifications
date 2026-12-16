@@ -21,44 +21,45 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Single UPDATE with conditional logic based on expiry time
+    -- Lock before evaluating status precedence so concurrent updates use the latest committed row.
     RETURN QUERY
-    UPDATE notifications.emailnotifications
+    WITH target AS (
+        SELECT e._id,
+            e.expirytime > v_now AND NOT (
+                _deliveryreport IS NULL AND (
+                    e.deliveryreport IS NOT NULL OR (
+                        _result IN ('New', 'Sending', 'Retrying', 'Succeeded', 'Failed_TransientError')
+                        AND e.result NOT IN ('New', 'Sending', 'Retrying', 'Succeeded', 'Failed_TransientError')
+                    )
+                )
+            ) AS update_status,
+            e.expirytime <= v_now AS expired
+        FROM notifications.emailnotifications e
+        WHERE
+            (_alternateid IS NOT NULL AND e.alternateid = _alternateid) OR
+            (_alternateid IS NULL AND _operationid IS NOT NULL AND e.operationid = _operationid)
+        FOR UPDATE
+    )
+    UPDATE notifications.emailnotifications e
     SET
-        -- Update result only if not expired, otherwise keep existing value
         result = CASE
-            WHEN expirytime > v_now THEN _result::emailnotificationresulttype
-            ELSE result
+            WHEN target.update_status THEN _result::emailnotificationresulttype
+            ELSE e.result
         END,
-        -- Update resulttime only if not expired, otherwise keep existing value
         resulttime = CASE
-            WHEN expirytime > v_now THEN v_now
-            ELSE resulttime
+            WHEN target.update_status THEN v_now
+            ELSE e.resulttime
         END,
-        -- Update operationid only if not expired and alternateid was provided
         operationid = CASE
-            WHEN expirytime > v_now AND _alternateid IS NOT NULL
-            THEN COALESCE(_operationid, operationid)
-            ELSE operationid
+            WHEN NOT target.expired AND _alternateid IS NOT NULL
+            THEN COALESCE(_operationid, e.operationid)
+            ELSE e.operationid
         END,
-        -- Always overwritten, including with NULL: observational gateway data, not subject to expiry
-        deliveryreport = _deliveryreport,
-        -- Preserve previously stored composed size when later updates pass 0 (e.g. delivery reports)
-        total_attachment_size_bytes = CASE
-            WHEN _total_attachment_size_bytes IS NOT NULL THEN _total_attachment_size_bytes
-            ELSE emailnotifications.total_attachment_size_bytes
-        END
-    WHERE
-        -- Match by alternateid (takes priority) OR by operationid (fallback)
-        -- Strict precedence: if alternateid is provided, only use that
-        (_alternateid IS NOT NULL AND emailnotifications.alternateid = _alternateid) OR
-        (_alternateid IS NULL AND _operationid IS NOT NULL AND emailnotifications.operationid = _operationid)
-    RETURNING
-        emailnotifications.alternateid,
-        -- was_updated reflects whether status fields were modified; deliveryreport and total_attachment_size_bytes writes do not affect this flag
-        (expirytime > v_now) AS was_updated,
-        -- is_expired is true if the notification was expired at UPDATE time
-        (expirytime <= v_now) AS is_expired;
+        deliveryreport = COALESCE(_deliveryreport, e.deliveryreport),
+        total_attachment_size_bytes = COALESCE(_total_attachment_size_bytes, e.total_attachment_size_bytes)
+    FROM target
+    WHERE e._id = target._id
+    RETURNING e.alternateid, target.update_status, target.expired;
 
     IF NOT FOUND THEN
         RETURN QUERY SELECT NULL::uuid, false, false;
@@ -78,15 +79,13 @@ ALTER FUNCTION notifications.updateemailnotification_v4(
 COMMENT ON FUNCTION notifications.updateemailnotification_v4 IS
 'Updates an email notification result, resulttime, operationid, deliveryreport,
 and total_attachment_size_bytes by alternateid or operationid, with expiry validation.
-Extends v3 by adding _total_attachment_size_bytes (BIGINT).
-Standard email results pass 0; composed email results pass the computed value.
-When _total_attachment_size_bytes is NULL, the existing value is preserved.
+A delivery report takes precedence over a later status update without a report.
+An intermediate status cannot replace an existing final result.
+Non-null delivery reports and attachment sizes are stored regardless of expiry; null preserves the existing value.
 
 Return values:
 - alternateid: UUID of the notification (NULL if not found)
-- was_updated: true if status fields were modified (notification not expired)
-- is_expired:  true if expirytime <= now()
+- was_updated: true if the status update was accepted
+- is_expired: true if expirytime <= now()
 
-Precedence: alternateid takes priority over operationid when both are non-null.
-deliveryreport is always overwritten regardless of expiry.
-total_attachment_size_bytes is overwritten only when _total_attachment_size_bytes IS NOT NULL; otherwise the existing value is preserved.';
+Precedence: alternateid takes priority over operationid when both are non-null.';

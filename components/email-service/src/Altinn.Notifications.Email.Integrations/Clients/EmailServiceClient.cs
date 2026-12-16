@@ -49,7 +49,7 @@ public class EmailServiceClient : IEmailServiceClient
     }
 
     /// <inheritdoc/>
-    public async Task<Result<string, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
+    public async Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
     {
         EmailContent emailContent = new(email.Subject);
         switch (email.ContentType)
@@ -67,9 +67,9 @@ public class EmailServiceClient : IEmailServiceClient
         EmailMessage emailMessage = new(email.FromAddress, email.ToAddress, emailContent);
         try
         {
-            EmailSendOperation emailSendOperation = await _emailClient.SendAsync(WaitUntil.Started, emailMessage, cancellationToken);
+            await _emailClient.SendAsync(WaitUntil.Started, emailMessage, email.NotificationId, cancellationToken);
 
-            return emailSendOperation.Id;
+            return email.NotificationId;
         }
         catch (RequestFailedException e)
         {
@@ -97,11 +97,11 @@ public class EmailServiceClient : IEmailServiceClient
 
         try
         {
-            EmailSendOperation emailSendOperation = await _emailClient.SendAsync(WaitUntil.Started, emailMessage, cancellationToken);
+            await _emailClient.SendAsync(WaitUntil.Started, emailMessage, email.NotificationId, cancellationToken);
 
             return new ComposedEmailSendResult
             {
-                OperationId = emailSendOperation.Id,
+                AlternateId = email.NotificationId,
                 TotalAttachmentSizeBytes = totalAttachmentSizeBytes
             };
         }
@@ -125,11 +125,13 @@ public class EmailServiceClient : IEmailServiceClient
     }
 
     /// <summary>
-    /// Check the email sending operation status
+    /// Check the email sending operation status using the notification alternate ID.
     /// </summary>
+    /// <param name="alternateId">The email notification alternate ID used as the ACS operation identifier.</param>
     /// <returns>An email send result</returns>
-    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(string operationId)
+    public async Task<Core.Status.EmailSendResult> GetOperationUpdate(Guid alternateId)
     {
+        string operationId = alternateId.ToString();
         var operation = new EmailSendOperation(operationId, _emailClient);
         try
         {

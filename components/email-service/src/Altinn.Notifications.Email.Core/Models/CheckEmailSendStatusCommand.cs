@@ -9,15 +9,9 @@ namespace Altinn.Notifications.Email.Core.Models;
 public class CheckEmailSendStatusCommand
 {
     /// <summary>
-    /// Gets the notification identifier that this email belongs to.
+    /// Gets the email notification alternate ID, which is also used as the ACS operation identifier.
     /// </summary>
-    public required Guid NotificationId { get; init; }
-
-    /// <summary>
-    /// Gets the ACS send operation identifier returned when the email was submitted.
-    /// Used to query ACS for the current delivery status.
-    /// </summary>
-    public required string SendOperationId { get; init; }
+    public required Guid AlternateId { get; init; }
 
     /// <summary>
     /// Gets the UTC timestamp of the most recent status poll against ACS.

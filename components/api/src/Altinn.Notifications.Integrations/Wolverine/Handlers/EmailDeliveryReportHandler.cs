@@ -42,10 +42,10 @@ public static class EmailDeliveryReportHandler
             switch (systemEvent)
             {
                 case AcsEmailDeliveryReportReceivedEventData deliveryReport:
-                    if (string.IsNullOrWhiteSpace(deliveryReport.MessageId))
+                    if (!Guid.TryParse(deliveryReport.MessageId, out Guid alternateId))
                     {
-                        logger.LogError("Received delivery report with missing MessageId. Subject: {Subject}", eventGridEvent.Subject);
-                        throw new InvalidDeliveryReportException("Received delivery report with missing MessageId");
+                        logger.LogError("Received delivery report with invalid MessageId. Subject: {Subject}", eventGridEvent.Subject);
+                        throw new InvalidDeliveryReportException("Received delivery report with an invalid MessageId");
                     }
 
                     EmailNotificationResultType sendResult;
@@ -64,7 +64,7 @@ public static class EmailDeliveryReportHandler
                         deliveryReport.MessageId,
                         deliveryReport.Status);
 
-                    await HandleDeliveryReport(emailNotificationService, deliveryReport, sendResult);
+                    await HandleDeliveryReport(emailNotificationService, deliveryReport, sendResult, alternateId);
                     
                     metrics.RecordEmailDeliveryReport(
                         status: deliveryReport.Status?.ToString(),
@@ -151,10 +151,12 @@ public static class EmailDeliveryReportHandler
     private static async Task HandleDeliveryReport(
         IEmailNotificationService emailNotificationService,
         AcsEmailDeliveryReportReceivedEventData deliveryReport,
-        EmailNotificationResultType sendResult)
+        EmailNotificationResultType sendResult,
+        Guid alternateId)
     {
         var operationResult = new EmailSendOperationResult
         {
+            NotificationId = alternateId,
             OperationId = deliveryReport.MessageId,
             SendResult = sendResult,
             DeliveryReport = JsonSerializer.Serialize(deliveryReport, JsonSerializerOptionsProvider.Options)

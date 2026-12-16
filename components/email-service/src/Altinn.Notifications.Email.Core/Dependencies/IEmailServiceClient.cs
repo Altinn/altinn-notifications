@@ -13,8 +13,8 @@ public interface IEmailServiceClient
     /// </summary>
     /// <param name="email">The email to send.</param>
     /// <param name="cancellationToken">A token to observe for cancellation requests.</param>
-    /// <returns>The ACS operation ID on success, or an <see cref="EmailClientErrorResponse"/> on failure.</returns>
-    Task<Result<string, EmailClientErrorResponse>> SendEmail(Sending.Email email, CancellationToken cancellationToken = default);
+    /// <returns>The email notification alternate ID on success, or an <see cref="EmailClientErrorResponse"/> on failure.</returns>
+    Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Sending.Email email, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Downloads the attachments in <paramref name="email"/> via SAS URL,
@@ -23,7 +23,7 @@ public interface IEmailServiceClient
     /// <param name="email">The composed email with SAS-referenced attachments.</param>
     /// <param name="cancellationToken">A token to observe for cancellation requests.</param>
     /// <returns>
-    /// A <see cref="ComposedEmailSendResult"/> with the ACS operation ID and total raw attachment size in bytes on success,
+    /// A <see cref="ComposedEmailSendResult"/> with the email notification alternate ID and total raw attachment size in bytes on success,
     /// or an <see cref="EmailClientErrorResponse"/> on failure.
     /// </returns>
     /// <exception cref="Exceptions.InvalidSasUrlException">Thrown when a SAS URL returns a permanent 4xx error. The caller should not retry.</exception>
@@ -33,7 +33,7 @@ public interface IEmailServiceClient
     /// <summary>
     /// Retrieves the current delivery status of a previously submitted email send operation.
     /// </summary>
-    /// <param name="operationId">The ACS operation ID.</param>
+    /// <param name="alternateId">The email notification alternate ID used as the ACS operation ID.</param>
     /// <returns>The current send result for the operation.</returns>
-    Task<EmailSendResult> GetOperationUpdate(string operationId);
+    Task<EmailSendResult> GetOperationUpdate(Guid alternateId);
 }

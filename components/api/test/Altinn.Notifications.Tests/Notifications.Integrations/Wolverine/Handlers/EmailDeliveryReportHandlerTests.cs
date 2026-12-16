@@ -368,6 +368,21 @@ public sealed class EmailDeliveryReportHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Handle_InvalidMessageId_ThrowsAndDoesNotUpdateNotification()
+    {
+        var command = BuildCommand(messageId: "not-a-guid");
+
+        await Assert.ThrowsAsync<InvalidDeliveryReportException>(() =>
+            EmailDeliveryReportHandler.Handle(
+                command,
+                _serviceMock.Object,
+                _metrics,
+                NullLogger.Instance));
+
+        _serviceMock.Verify(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_UnhandledSystemEventType_ThrowsAndDoesNotEmitMetric()
     {
         // Arrange
@@ -412,7 +427,8 @@ public sealed class EmailDeliveryReportHandlerTests : IDisposable
         // Assert
         _serviceMock.Verify(s => s.UpdateSendStatus(It.IsAny<EmailSendOperationResult>()), Times.Once);
         Assert.NotNull(captured);
-        Assert.Equal(messageId, captured!.OperationId);
+        Assert.Equal(Guid.Parse(messageId), captured!.NotificationId);
+        Assert.Equal(messageId, captured.OperationId);
         Assert.Equal(EmailNotificationResultType.Delivered, captured.SendResult);
     }
 
