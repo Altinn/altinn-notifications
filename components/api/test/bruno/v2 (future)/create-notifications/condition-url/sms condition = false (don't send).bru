@@ -1,7 +1,7 @@
 meta {
-  name: condition = true (send)
+  name: sms condition = false (don't send)
   type: http
-  seq: 2
+  seq: 1
 }
 
 post {
@@ -14,7 +14,7 @@ body:json {
   {
     "idempotencyId": "{{random_idempotency_id}}",
     "sendersReference": "te-123-123",
-    "conditionEndpoint": "{{process.env.TESTDATA_URL_CONDITION_TRUE}}",
+    "conditionEndpoint": "{{process.env.TESTDATA_URL_CONDITION_FALSE}}",
     "recipient": {
       "recipientSms": {      
         "phoneNumber": "004799999999",
