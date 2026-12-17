@@ -1,7 +1,6 @@
 .openapi = "3.0.3"
 | del(.security)
-| del(.components.securitySchemes)
-| .paths |= map_values(map_values(del(.security)))
+| .paths |= map_values(map_values(if type == "object" and has("security") then .security |= map(map_values([])) else . end))
 | .paths |= with_entries(.key |= sub("/notifications/api/v1"; ""))
 | .paths |= map_values(map_values(.tags |= map(if . == "InstantOrders" then "Instant Orders" elif . == "ComposedEmailOrders" then "Order" else . end)))
 | .servers |= map(select(.url | contains("localhost") | not))

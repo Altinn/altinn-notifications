@@ -71,6 +71,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.SendSmsQueueName)
+                        .MaximumConcurrentCalls(wolverineSettings.MaximumConcurrentCalls)
                         .ListenerCount(wolverineSettings.SendSmsListenerCount);
 
         wolverineOptions.Policies.Add(new SendSmsCommandHandlerPolicy(wolverineSettings));

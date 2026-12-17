@@ -2,7 +2,6 @@
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Notification;
-using Altinn.Notifications.Core.Models.Recipients;
 
 namespace Altinn.Notifications.Core.Persistence;
 
@@ -66,13 +65,6 @@ public interface ISmsNotificationRepository : INotificationRepository
     /// <param name="retryReason">The reason for the retry.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     Task SetRetryStatusAsync(UnitOfWork unitOfWork, Guid notificationId, string retryReason, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Retrieves all processed SMS recipients for a specified order.
-    /// </summary>
-    /// <param name="orderId">The unique identifier of the order.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains a list of SMS recipients.</returns>
-    Task<List<SmsRecipient>> GetRecipients(Guid orderId);
 
     /// <summary>
     /// Updates the send status of an SMS notification within <paramref name="unitOfWork"/> and optionally persists

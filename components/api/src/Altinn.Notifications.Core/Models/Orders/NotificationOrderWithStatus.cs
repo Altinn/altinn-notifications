@@ -9,8 +9,16 @@ namespace Altinn.Notifications.Core.Models.Orders;
 /// </summary>
 public class NotificationOrderWithStatus : IBaseNotificationOrder
 {
-    /// <inheritdoc/>>
+    /// <inheritdoc/>
     public Guid Id { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets the generated database identifier (<c>_id</c>) of this order.
+    /// This value is persistence-only and differs from the public alternate <see cref="Id"/>.
+    /// It is not part of the notification order JSON.
+    /// </summary>
+    [JsonIgnore]
+    public long? InternalId { get; set; }
 
     /// <inheritdoc/>>
     public string? SendersReference { get; internal set; }

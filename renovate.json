@@ -6,6 +6,12 @@
   "prHourlyLimit": 6,
   "packageRules": [
     {
+      "description": "Postgres must match the version deployed to our environments (17.11). Raise allowedVersions when the environments are upgraded.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/(^|\\/)postgres$/"],
+      "allowedVersions": "<=17.11"
+    },
+    {
       "matchFileNames": [
         "Directory.Build.props",
         "Directory.Build.targets",
