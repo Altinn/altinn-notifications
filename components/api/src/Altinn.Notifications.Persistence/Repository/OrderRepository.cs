@@ -36,13 +36,12 @@ namespace Altinn.Notifications.Persistence.Repository;
 [ExcludeFromCodeCoverage]
 public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepository> logger, IOptions<NotificationConfig> config) : IOrderRepository
 {
-    private const string _shipmentIdColumnName = "shipment_id";
-    private const string _ordersChainIdColumnName = "orders_chain_id";
-    private const string _senderReferenceColumnName = "senders_reference";
-
     private readonly NpgsqlDataSource _dataSource = dataSource;
     private readonly ILogger<OrderRepository> _logger = logger;
 
+    private const string _shipmentIdColumnName = "shipment_id";
+    private const string _ordersChainIdColumnName = "orders_chain_id";
+    private const string _senderReferenceColumnName = "senders_reference";
     private const string _getOrderByIdSql = "select notificationorder from notifications.orders where alternateid=$1 and creatorname=$2";
     private const string _getOrdersBySendersReferenceSql = "select notificationorder from notifications.orders where sendersreference=$1 and creatorname=$2";
     private const string _insertOrderSql = "select notifications.insertorder_v4($1, $2, $3, $4, $5, $6, $7, $8, $9)"; // (_alternateid, _creatorname, _sendersreference, _created, _requestedsendtime, _notificationorder, _type, _processingstatus, _orderchainid)
@@ -58,7 +57,6 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     private const string _insertOrderChainIdempotencySql = "SELECT * FROM notifications.insertorderchain_idempotent($1, $2, $3, $4, $5)"; // (_orderid, _idempotencyid, _creatorname, _created, _orderchain)
     private const string _getOrdersChainTrackingSql = "SELECT * FROM notifications.get_orders_chain_tracking_v2($1, $2)"; // (_creatorname, _idempotencyid)
     private const string _getComposedOrderChainTrackingSql = "SELECT * FROM notifications.get_composed_order_chain_tracking($1, $2)"; // (_creatorname, _idempotencyid)
-    private const string _tryMarkOrderAsCompletedSql = "SELECT notifications.trymarkorderascompleted($1, $2)"; // (_alternateid, _alternateidsource)
     private const string _insertSmsNotificationSql = "call notifications.insertsmsnotification_v3($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"; // (_orderid, _alternateid, _recipientorgno, _recipientnin, _mobilenumber, _customizedbody, _result, _resulttime, _expirytime, _sendingtimepolicy)
     private const string _insertEmailNotificationSql = "call notifications.insertemailnotification_v3($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"; // (_orderid, _alternateid, _recipientorgno, _recipientnin, _toaddress, _customizedbody, _customizedsubject, _result, _resulttime, _expirytime, _iscomposed, _sendingtimepolicy)
     private const string _getInstantOrderTrackingInformationSql = "SELECT * FROM notifications.get_instant_order_tracking(_creatorname := @creatorName, _idempotencyid := @idempotencyId)";
@@ -246,15 +244,6 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
     }
 
     /// <inheritdoc/>
-    public async Task SetProcessingStatus(Guid orderId, OrderProcessingStatus status)
-    {
-        await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_advanceStatusSql);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, status.ToString());
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, orderId);
-        await pgcom.ExecuteNonQueryAsync();
-    }
-
-    /// <inheritdoc/>
     public async Task SetRetryStatus(UnitOfWork unitOfWork, Guid orderId, string reason)
     {
         await using NpgsqlCommand pgcom = new(_retryStatusSql, unitOfWork.Connection, unitOfWork.Transaction);
@@ -416,24 +405,6 @@ public class OrderRepository(NpgsqlDataSource dataSource, ILogger<OrderRepositor
 
         NotificationOrderWithStatus? order = ReadNotificationOrderWithStatus(reader);
         return order!;
-    }
-
-    /// <inheritdoc/>
-    public async Task<bool> TryCompleteOrderBasedOnNotificationsState(Guid? notificationId, AlternateIdentifierSource source)
-    {
-        if (notificationId is null || notificationId == Guid.Empty)
-        {
-            return false;
-        }
-
-        string sourceType = source.ToString().ToUpperInvariant();
-
-        await using NpgsqlCommand pgcom = _dataSource.CreateCommand(_tryMarkOrderAsCompletedSql);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
-        pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, sourceType);
-
-        var result = await pgcom.ExecuteScalarAsync();
-        return result != null && (bool)result;
     }
 
     /// <inheritdoc/>
