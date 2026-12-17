@@ -99,7 +99,7 @@
 		<PackageVersion Include="WolverineFx" Version="6.68.4" />
 		<PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.68.4" />
 		<PackageVersion Include="WolverineFx.HealthChecks" Version="6.68.4" />
-		<PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.68.4" />
+		<PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.1.1" />
 
 		<!-- xUnit -->
 		<PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
