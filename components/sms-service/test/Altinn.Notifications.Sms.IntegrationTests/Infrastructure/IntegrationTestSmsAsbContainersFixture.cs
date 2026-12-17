@@ -1,7 +1,7 @@
 using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
-namespace Altinn.Notifications.Sms.IntegrationTestsASB.Infrastructure;
+namespace Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 
 public class IntegrationTestSmsAsbContainersFixture : IntegrationTestContainersFixture
 {
