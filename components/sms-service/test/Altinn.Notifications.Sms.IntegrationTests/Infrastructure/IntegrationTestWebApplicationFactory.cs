@@ -1,12 +1,12 @@
 using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Sms.Core.Dependencies;
 using Altinn.Notifications.Sms.Core.Sending;
+using Altinn.Notifications.Sms.Core.Status;
 using Altinn.Notifications.Sms.Integrations.Configuration;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Altinn.Notifications.Sms.IntegrationTestsASB.Infrastructure;
+namespace Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 
 /// <summary>
 /// WebApplicationFactory for SMS service ASB integration tests.
@@ -37,6 +37,7 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
 
         RegisterDelegatedService<ISendingService>(services);
         RegisterDelegatedService<ISmsClient>(services);
+        RegisterDelegatedService<IStatusService>(services);
     }
 
     /// <inheritdoc/>

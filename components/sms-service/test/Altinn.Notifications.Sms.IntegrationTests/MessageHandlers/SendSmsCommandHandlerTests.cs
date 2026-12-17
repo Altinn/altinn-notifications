@@ -2,13 +2,10 @@ using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 using Altinn.Notifications.Sms.Core.Sending;
 using Altinn.Notifications.Sms.Integrations.LinkMobility;
-using Altinn.Notifications.Sms.IntegrationTestsASB.Infrastructure;
-
+using Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 using Moq;
 
-using Xunit;
-
-namespace Altinn.Notifications.Sms.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.Sms.IntegrationTests.MessageHandlers;
 
 /// <summary>
 /// Contains integration tests for the SendSmsCommandHandler, verifying end-to-end behavior of processing a SendSmsCommand,
