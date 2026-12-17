@@ -174,7 +174,7 @@ public static class EmailDeliveryReportHandler
             catch (NotificationNotFoundException ex) when (ex.Channel == NotificationChannel.Email &&
                 ex.IdentifierType == SendStatusIdentifierType.NotificationId && ex.Identifier == alternateId.ToString())
             {
-                logger.LogDebug("No email notification found for alternate ID {AlternateId}; trying the legacy operation ID lookup.", alternateId);
+                logger.LogDebug(ex, "No email notification found for alternate ID {AlternateId}; trying the legacy operation ID lookup.", alternateId);
             }
         }
 
