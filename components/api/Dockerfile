@@ -32,6 +32,10 @@ WORKDIR /app
 
 EXPOSE 5090
 
+# Workaround for CVE-2026-38754 until the base image ships busybox 1.37.0-r33 or later.
+# Remove when it does: https://github.com/Altinn/altinn-notifications/issues/2190
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
+
 # Installing package for time zone functionality
 RUN apk add --no-cache tzdata
 
