@@ -96,7 +96,7 @@
 		<PackageVersion Include="Swashbuckle.AspNetCore.Filters" Version="10.0.1" />
 
 		<!-- Wolverine -->
-		<PackageVersion Include="WolverineFx" Version="7.1.1" />
+		<PackageVersion Include="WolverineFx" Version="6.68.3" />
 		<PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.67.1" />
 		<PackageVersion Include="WolverineFx.HealthChecks" Version="6.67.1" />
 		<PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.67.1" />
