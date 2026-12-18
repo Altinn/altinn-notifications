@@ -50,7 +50,7 @@ if (builder.Configuration.GetValue("Postgres:UseContainer", true))
 var postgresPort = builder.Configuration.GetValue("Postgres:Port", 5432);
 if (postgresPort != 5432)
 {
-    string connectionString = "Host=localhost;Port=" + postgresPort + ";Username={0};Password={{0}};Database=notificationsdb";
+    string connectionString = "Host=127.0.0.1;Port=" + postgresPort + ";Username={0};Password={{0}};Database=notificationsdb";
     api.WithEnvironment("PostgreSQLSettings__AdminConnectionString", string.Format(connectionString, "platform_notifications_admin"))
         .WithEnvironment("PostgreSQLSettings__ConnectionString", string.Format(connectionString, "platform_notifications"));
 }
