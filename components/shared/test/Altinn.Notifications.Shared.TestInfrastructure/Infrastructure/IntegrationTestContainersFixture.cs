@@ -4,7 +4,6 @@ using System.Text.Json;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
 using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 
@@ -140,7 +139,7 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
                 .WithEnvironment("MSSQL_SA_PASSWORD", _mssqlSaPassword)
                 .WithEnvironment("ACCEPT_EULA", "Y")
                 .WithEnvironment("SQL_WAIT_INTERVAL", "5")
-                .WithBindMount(configPath, "/ServiceBus_Emulator/ConfigFiles/Config.json", AccessMode.ReadOnly)
+                .WithResourceMapping(File.ReadAllBytes(configPath), FilePath.Of("/ServiceBus_Emulator/ConfigFiles/Config.json"))
                 .WithPortBinding(5672, true)
                 .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Emulator Service is Successfully Up!", s => s.WithTimeout(TimeSpan.FromMinutes(5))))
                 .WithAutoRemove(true)
