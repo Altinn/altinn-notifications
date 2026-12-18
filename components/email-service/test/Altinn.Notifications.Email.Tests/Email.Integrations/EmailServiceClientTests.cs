@@ -134,7 +134,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
             var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
-            Assert.Contains(state, item => item.Key == "OperationId" && Equals(item.Value, notificationId));
+            Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
         }
 
         [Theory]
@@ -155,6 +155,82 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             var result = await client.SendEmail(email, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, requests);
+            Assert.True(result.IsError);
+            Assert.Equal(EmailSendResult.Failed, result.Match(_ => EmailSendResult.Succeeded, error => error.SendResult));
+        }
+
+        [Theory]
+        [InlineData(false, 0L)]
+        [InlineData(true, 5L)]
+        public async Task SendComposedEmail_SchedulingFailsThenOperationAlreadyExists_ResumesStatusCheck(bool hasAttachment, long expectedSize)
+        {
+            Guid notificationId = Guid.NewGuid();
+            int requests = 0;
+            int downloads = 0;
+            var logger = new Mock<ILogger<EmailServiceClient>>();
+            var blobFactory = new Mock<IHttpClientFactory>();
+            blobFactory.Setup(f => f.CreateClient(nameof(EmailServiceClient)))
+                .Returns(() => new HttpClient(new FakeBlobHandler((_, _) =>
+                {
+                    downloads++;
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[5]) });
+                })));
+            EmailServiceClient client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    Assert.Equal(notificationId.ToString(), request.Headers.GetValues("Operation-Id").Single());
+                    requests++;
+                    if (requests == 1)
+                    {
+                        var response = new HttpResponseMessage(HttpStatusCode.Accepted)
+                        {
+                            Content = new StringContent($"{{\"id\":\"{notificationId}\",\"status\":\"Running\"}}", Encoding.UTF8, "application/json")
+                        };
+                        response.Headers.Add("Operation-Location", $"https://test.communication.azure.com/emails/operations/{notificationId}?api-version=2023-03-31");
+                        return response;
+                    }
+
+                    return AcsConflict("OperationIdAlreadyExists");
+                },
+                logger.Object,
+                blobFactory.Object);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            checks.SetupSequence(c => c.DispatchAsync(notificationId, expectedSize))
+                .ThrowsAsync(new TimeoutException("Scheduling failed"))
+                .Returns(Task.CompletedTask);
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+            var attachments = hasAttachment
+                ? new[] { new SasFileAttachmentReference { Filename = "file.pdf", MimeType = "application/pdf", SasUrl = "https://blob.test/file.pdf?sas=token" } }
+                : [];
+            var email = new ComposedEmail(notificationId, "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain, attachments);
+
+            await Assert.ThrowsAsync<TimeoutException>(() => service.SendComposedAsync(email, TestContext.Current.CancellationToken));
+            await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, requests);
+            Assert.Equal(hasAttachment ? 2 : 0, downloads);
+            checks.Verify(c => c.DispatchAsync(notificationId, expectedSize), Times.Exactly(2));
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
+            var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Warning);
+            var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
+            Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
+            var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
+            Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
+        }
+
+        [Theory]
+        [InlineData("OtherConflict")]
+        [InlineData("operationidalreadyexists")]
+        public async Task SendComposedEmail_OtherConflict_RemainsFailure(string errorCode)
+        {
+            var client = BuildClientWithAcsResponse(_ => AcsConflict(errorCode), Mock.Of<ILogger<EmailServiceClient>>());
+            var email = new ComposedEmail(Guid.NewGuid(), "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain, []);
+
+            var result = await client.SendComposedEmail(email, TestContext.Current.CancellationToken);
+
             Assert.True(result.IsError);
             Assert.Equal(EmailSendResult.Failed, result.Match(_ => EmailSendResult.Succeeded, error => error.SendResult));
         }
@@ -308,12 +384,13 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
 
         private static EmailServiceClient BuildClientWithAcsResponse(
             Func<HttpRequestMessage, HttpResponseMessage> respond,
-            ILogger<EmailServiceClient> logger)
+            ILogger<EmailServiceClient> logger,
+            IHttpClientFactory? httpClientFactory = null)
         {
             var handler = new FakeBlobHandler((request, _) => Task.FromResult(respond(request)));
             var options = new AcsEmailClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
             var sdkClient = new AcsEmailClient("endpoint=https://test.communication.azure.com/;accesskey=dGVzdGtleQ==", options);
-            return new EmailServiceClient(sdkClient, new EmailServiceAdminSettings(), Mock.Of<IHttpClientFactory>(), logger);
+            return new EmailServiceClient(sdkClient, new EmailServiceAdminSettings(), httpClientFactory ?? Mock.Of<IHttpClientFactory>(), logger);
         }
 
         private static HttpResponseMessage AcsConflict(string code)

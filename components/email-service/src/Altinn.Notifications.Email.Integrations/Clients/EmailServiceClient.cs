@@ -125,6 +125,15 @@ public class EmailServiceClient : IEmailServiceClient
                 TotalAttachmentSizeBytes = totalAttachmentSizeBytes
             };
         }
+        catch (RequestFailedException e) when (e.ErrorCode == ErrorTypes.OperationIdAlreadyExists)
+        {
+            _logger.LogWarning(e, "// EmailServiceClient // SendComposedEmail // ACS operationid already exists for NotificationId {NotificationId}.", email.NotificationId);
+            return new ComposedEmailSendResult
+            {
+                AlternateId = email.NotificationId,
+                TotalAttachmentSizeBytes = totalAttachmentSizeBytes
+            };
+        }
         catch (RequestFailedException e)
         {
             _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Failed to send composed email, NotificationId {NotificationId}", email.NotificationId);
