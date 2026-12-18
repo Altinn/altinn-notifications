@@ -9,14 +9,15 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.TriggerController;
 
-public class TriggerControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class TriggerControllerTests
 {
     private const string _basePath = "/notifications/api/v1/trigger";
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public TriggerControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public TriggerControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]

@@ -34,7 +34,8 @@ namespace Altinn.Notifications.IntegrationTests.Notifications.TestingControllers
 /// <summary>
 /// Integration tests for the <see cref="FutureOrdersController"/>.
 /// </summary>
-public class FutureOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class FutureOrdersControllerTests
 {
     private const string BasePath = "/notifications/api/v1/future/orders";
 
@@ -44,14 +45,14 @@ public class FutureOrdersControllerTests : IClassFixture<IntegrationTestWebAppli
         Converters = { new JsonStringEnumConverter() }
     };
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FutureOrdersControllerTests"/> class.
     /// </summary>
-    public FutureOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public FutureOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]

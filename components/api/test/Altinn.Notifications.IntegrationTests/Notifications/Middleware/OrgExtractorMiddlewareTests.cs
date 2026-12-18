@@ -29,7 +29,8 @@ namespace Altinn.Notifications.IntegrationTests.Notifications.Middleware;
 /// <summary>
 /// Integration tests verifying which service owner (org) the OrgExtractorMiddleware resolves for a request.
 /// </summary>
-public class OrgExtractorMiddlewareTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class OrgExtractorMiddlewareTests
 {
     private const string _bearerOrg = "skd";
     private const string _accessTokenIssuer = "ttd";
@@ -38,11 +39,11 @@ public class OrgExtractorMiddlewareTests : IClassFixture<IntegrationTestWebAppli
     private const string _shipmentPath = "/notifications/api/v1/future/shipment";
     private const string _composedEmailPath = "/notifications/api/v1/future/orders/composed-email";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public OrgExtractorMiddlewareTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public OrgExtractorMiddlewareTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     public static TheoryData<string> InvalidAccessTokens => new()

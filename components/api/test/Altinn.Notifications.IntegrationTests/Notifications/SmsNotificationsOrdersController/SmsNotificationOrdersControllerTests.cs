@@ -27,11 +27,12 @@ using ValidationResult = FluentValidation.Results.ValidationResult;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.SmsNotificationsOrdersController;
 
-public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class SmsNotificationOrdersControllerTests
 {
     private const string _basePath = "/notifications/api/v1/orders/sms";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly JsonSerializerOptions _options;
 
@@ -39,9 +40,9 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
     private readonly Guid _orderId;
     private readonly NotificationOrderRequestResponse _successRequestResponse;
 
-    public SmsNotificationOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public SmsNotificationOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         _options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,

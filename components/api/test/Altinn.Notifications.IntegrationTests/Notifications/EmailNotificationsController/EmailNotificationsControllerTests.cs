@@ -16,19 +16,20 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.EmailNotificationsController;
 
-public class EmailNotificationsControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class EmailNotificationsControllerTests
 {
     private readonly string _basePath;
     private readonly string _invalidGuidBase;
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly JsonSerializerOptions _options;
 
-    public EmailNotificationsControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public EmailNotificationsControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
         _basePath = $"/notifications/api/v1/orders/{Guid.NewGuid()}/notifications/email";
         _invalidGuidBase = "/notifications/api/v1/orders/1337;1=1/notifications/email";
-        _factory = factory;
+        _factory = fixture.WebHost;
         _options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
