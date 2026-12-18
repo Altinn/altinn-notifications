@@ -62,9 +62,9 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
         ["PostgreSQLSettings:NotificationsDbPwd"] = string.Empty,
         ["PostgreSQLSettings:MigrationScriptPath"] = FindMigrationPath(),
 
-        // The database is migrated once by the assembly fixture. Yuniql keeps its configuration
-        // in a process-wide singleton, so test hosts must not run migrations themselves.
-        ["PostgreSQLSettings:EnableDBConnection"] = "false"
+        // Must stay enabled: dynamic listener control is only registered when DB access is enabled.
+        // The host's migration run is a no-op because the assembly fixture has already migrated the database.
+        ["PostgreSQLSettings:EnableDBConnection"] = "true"
     };
 
     /// <inheritdoc/>
