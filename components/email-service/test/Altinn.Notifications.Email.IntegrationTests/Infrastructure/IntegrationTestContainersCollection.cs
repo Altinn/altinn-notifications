@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
+namespace Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 
 /// <summary>
 /// xUnit collection definition that shares the test containers fixture across all tests in the collection.

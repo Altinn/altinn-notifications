@@ -1,6 +1,6 @@
 using Altinn.Notifications.Email.Core.Exceptions;
 using Altinn.Notifications.Email.Core.Sending;
-using Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
+using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
@@ -10,7 +10,7 @@ using Moq;
 
 using Xunit;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.Email.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class SendComposedEmailCommandHandlerTests(IntegrationTestEmailContainersFixture fixture)

@@ -2,7 +2,7 @@
 using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure
+namespace Altinn.Notifications.Email.IntegrationTests.Infrastructure
 {
     public class IntegrationTestEmailContainersFixture : IntegrationTestContainersFixture
     {
