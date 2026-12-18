@@ -1,19 +1,15 @@
 using System.Net;
 
-using Altinn.Notifications.Sms.Health;
+using Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 
 using Microsoft.AspNetCore.Hosting;
 
 namespace Altinn.Notifications.Sms.IntegrationTests.Endpoints;
 
-public class OtlpExporterTests : IClassFixture<IntegrationTestWebApplicationFactory<HealthCheck>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class OtlpExporterTests(IntegrationTestSmsAsbContainersFixture fixture)
 {
-    private readonly IntegrationTestWebApplicationFactory<HealthCheck> _factory;
-
-    public OtlpExporterTests(IntegrationTestWebApplicationFactory<HealthCheck> factory)
-    {
-        _factory = factory;
-    }
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
 
     [Fact]
     public async Task Startup_WithOtlpEndpointConfigured_ReturnsHealthy()

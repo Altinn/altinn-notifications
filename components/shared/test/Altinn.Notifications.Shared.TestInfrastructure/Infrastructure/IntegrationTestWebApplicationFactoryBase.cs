@@ -193,8 +193,12 @@ public abstract class IntegrationTestWebApplicationFactoryBase<TProgram, TSelf>(
 
         builder.UseEnvironment("Development");
 
-        _host = base.CreateHost(builder);
-        return _host;
+        var host = base.CreateHost(builder);
+
+        // Child factories created with WithWebHostBuilder also call this override.
+        // Only the first (root) host is exposed through Host, so disposing a child host leaves it usable.
+        _host ??= host;
+        return host;
     }
 
     /// <inheritdoc/>
