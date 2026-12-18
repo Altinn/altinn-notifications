@@ -133,7 +133,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Warning);
             var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
-            var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
+            var state = Assert.IsType<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2], exactMatch: false);
             Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
         }
 
@@ -222,7 +222,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Warning);
             var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
-            var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
+            var state = Assert.IsType<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2], exactMatch: false);
             Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
         }
 
@@ -307,7 +307,10 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
                 {
                     requests++;
                     Assert.Equal(HttpMethod.Get, request.Method);
-                    return new HttpResponseMessage((HttpStatusCode)statusCode);
+                    return new HttpResponseMessage((HttpStatusCode)statusCode)
+                    {
+                        Content = new StringContent("{\"error\":{\"code\":\"LookupFailed\",\"message\":\"Lookup failed\"}}", Encoding.UTF8, "application/json")
+                    };
                 },
                 Mock.Of<ILogger<EmailServiceClient>>(),
                 blobFactory.Object);
@@ -315,10 +318,16 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             var results = new Mock<IEmailSendResultDispatcher>();
             var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
             var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+            var email = MakeSingleAttachmentEmail();
 
-            var error = await Assert.ThrowsAsync<RequestFailedException>(() => service.SendComposedAsync(MakeSingleAttachmentEmail(), TestContext.Current.CancellationToken));
+            var error = await Assert.ThrowsAsync<RequestFailedException>(() => service.SendComposedAsync(email, TestContext.Current.CancellationToken));
 
             Assert.Equal(statusCode, error.Status);
+            Assert.Equal("LookupFailed", error.ErrorCode);
+            Assert.Contains(email.NotificationId.ToString(), error.Message);
+            var inner = Assert.IsType<RequestFailedException>(error.InnerException);
+            Assert.Equal(error.Status, inner.Status);
+            Assert.Equal(error.ErrorCode, inner.ErrorCode);
             Assert.Equal(1, requests);
             blobFactory.VerifyNoOtherCalls();
             checks.VerifyNoOtherCalls();

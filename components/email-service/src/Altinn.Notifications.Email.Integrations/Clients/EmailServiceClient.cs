@@ -178,8 +178,7 @@ public class EmailServiceClient : IEmailServiceClient
         }
         catch (RequestFailedException e)
         {
-            _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Could not check ACS operation for NotificationId {NotificationId}", notificationId);
-            throw;
+            throw new RequestFailedException(e.Status, $"Could not check ACS operation for NotificationId {notificationId}.", e.ErrorCode, e);
         }
     }
 
