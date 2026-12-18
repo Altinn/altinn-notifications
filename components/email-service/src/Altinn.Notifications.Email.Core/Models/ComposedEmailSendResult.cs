@@ -2,17 +2,17 @@ namespace Altinn.Notifications.Email.Core.Models;
 
 /// <summary>
 /// Represents the successful outcome of submitting a composed email to Azure Communication Services.
-/// Carries the ACS operation identifier and the total raw attachment size in bytes for downstream status tracking.
+/// Carries the email notification alternate ID used to track the send operation and the total raw attachment size in bytes.
 /// </summary>
 public class ComposedEmailSendResult
 {
     /// <summary>
-    /// The ACS send operation identifier used to poll for delivery status.
+    /// The email notification alternate ID used as the ACS operation identifier.
     /// </summary>
-    public required string OperationId { get; init; }
+    public required Guid AlternateId { get; init; }
 
     /// <summary>
-    /// Total raw attachment size in bytes. Null for standard emails without attachments.
+    /// Total raw attachment size in bytes, or null when resuming an existing operation whose size is unknown.
     /// </summary>
     public long? TotalAttachmentSizeBytes { get; init; }
 }

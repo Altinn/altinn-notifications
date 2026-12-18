@@ -48,8 +48,23 @@ public class EmailServiceClient : IEmailServiceClient
         _emailClient = new EmailClient(communicationServicesSettings.ConnectionString, emailClientOptions);
     }
 
+    /// <summary>
+    /// Initializes a client with an existing ACS email client.
+    /// </summary>
+    internal EmailServiceClient(
+        EmailClient emailClient,
+        EmailServiceAdminSettings emailServiceAdminSettings,
+        IHttpClientFactory httpClientFactory,
+        ILogger<EmailServiceClient> logger)
+    {
+        _emailClient = emailClient;
+        _logger = logger;
+        _httpClientFactory = httpClientFactory;
+        _emailServiceAdminSettings = emailServiceAdminSettings;
+    }
+
     /// <inheritdoc/>
-    public async Task<Result<string, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
+    public async Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
     {
         EmailContent emailContent = new(email.Subject);
         switch (email.ContentType)
@@ -67,9 +82,14 @@ public class EmailServiceClient : IEmailServiceClient
         EmailMessage emailMessage = new(email.FromAddress, email.ToAddress, emailContent);
         try
         {
-            EmailSendOperation emailSendOperation = await _emailClient.SendAsync(WaitUntil.Started, emailMessage, cancellationToken);
+            await _emailClient.SendAsync(WaitUntil.Started, emailMessage, email.NotificationId, cancellationToken);
 
-            return emailSendOperation.Id;
+            return email.NotificationId;
+        }
+        catch (RequestFailedException e) when (e.ErrorCode == ErrorTypes.OperationIdAlreadyExists)
+        {
+            _logger.LogWarning(e, "// EmailServiceClient // SendEmail // ACS operationid already exists for NotificationId {NotificationId}.", email.NotificationId);
+            return email.NotificationId;
         }
         catch (RequestFailedException e)
         {
@@ -91,17 +111,32 @@ public class EmailServiceClient : IEmailServiceClient
     /// <inheritdoc/>
     public async Task<Result<ComposedEmailSendResult, EmailClientErrorResponse>> SendComposedEmail(ComposedEmail email, CancellationToken cancellationToken = default)
     {
+        if (email.Attachments.Count > 0 && await OperationExistsAsync(email.NotificationId, cancellationToken))
+        {
+            _logger.LogInformation("// EmailServiceClient // SendComposedEmail // Resuming ACS operation for NotificationId {NotificationId}; attachment size is unavailable.", email.NotificationId);
+            return new ComposedEmailSendResult { AlternateId = email.NotificationId };
+        }
+
         EmailMessage emailMessage = BuildEmailMessage(email);
 
         long totalAttachmentSizeBytes = await DownloadAttachmentsAsync(email, emailMessage, cancellationToken);
 
         try
         {
-            EmailSendOperation emailSendOperation = await _emailClient.SendAsync(WaitUntil.Started, emailMessage, cancellationToken);
+            await _emailClient.SendAsync(WaitUntil.Started, emailMessage, email.NotificationId, cancellationToken);
 
             return new ComposedEmailSendResult
             {
-                OperationId = emailSendOperation.Id,
+                AlternateId = email.NotificationId,
+                TotalAttachmentSizeBytes = totalAttachmentSizeBytes
+            };
+        }
+        catch (RequestFailedException e) when (e.ErrorCode == ErrorTypes.OperationIdAlreadyExists)
+        {
+            _logger.LogWarning(e, "// EmailServiceClient // SendComposedEmail // ACS operationid already exists for NotificationId {NotificationId}.", email.NotificationId);
+            return new ComposedEmailSendResult
+            {
+                AlternateId = email.NotificationId,
                 TotalAttachmentSizeBytes = totalAttachmentSizeBytes
             };
         }
@@ -124,9 +159,33 @@ public class EmailServiceClient : IEmailServiceClient
         }
     }
 
+    private async Task<bool> OperationExistsAsync(Guid notificationId, CancellationToken cancellationToken)
+    {
+        var operation = new EmailSendOperation(notificationId.ToString(), _emailClient);
+        try
+        {
+            await operation.UpdateStatusAsync(cancellationToken);
+            return true;
+        }
+        catch (RequestFailedException e) when (e.Status == (int)HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+        catch (RequestFailedException e) when (e.Status == (int)HttpStatusCode.OK && operation.HasCompleted)
+        {
+            // The SDK throws for a completed failed or canceled operation, even when the lookup returned 200.
+            return true;
+        }
+        catch (RequestFailedException e)
+        {
+            throw new RequestFailedException(e.Status, $"Could not check ACS operation for NotificationId {notificationId}.", e.ErrorCode, e);
+        }
+    }
+
     /// <summary>
-    /// Check the email sending operation status
+    /// Check the email sending operation status using the ACS operation ID.
     /// </summary>
+    /// <param name="operationId">The ACS operation identifier.</param>
     /// <returns>An email send result</returns>
     public async Task<Core.Status.EmailSendResult> GetOperationUpdate(string operationId)
     {
