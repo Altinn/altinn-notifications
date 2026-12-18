@@ -13,14 +13,15 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.MetricsController;
 
-public class MetricsControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class MetricsControllerTests
 {
     private const string _basePath = "/notifications/api/v1/metrics";
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public MetricsControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public MetricsControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]

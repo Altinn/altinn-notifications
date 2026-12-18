@@ -1,14 +1,8 @@
 using Altinn.Notifications.Core.Enums;
-using Altinn.Notifications.Core.Exceptions;
-using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Services.Interfaces;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
-using Altinn.Notifications.IntegrationTestsASB.Utils;
+using Altinn.Notifications.IntegrationTests.Utils.Asb;
 using Altinn.Notifications.Shared.Commands;
-using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
-
-using Microsoft.Extensions.DependencyInjection;
 
 using Moq;
 
@@ -16,34 +10,34 @@ using Npgsql;
 
 using Xunit;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
-public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fixture)
+public class EmailSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fixture)
 {
     private readonly IntegrationTestApiAsbContainersFixture _fixture = fixture;
 
     [Fact]
-    public async Task SmsSendResult_WhenNotificationExists_UpdatesStatusToDelivered()
+    public async Task EmailSendResult_WhenNotificationExists_UpdatesStatusToDelivered()
     {
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
 
-        // Arrange - Create notification and set status to Accepted with a gatewayReference
-        var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification(factory);
-        string gatewayReference = Guid.NewGuid().ToString();
-        await PostgreUtil.UpdateSmsSendStatus(factory, notification.Id, SmsNotificationResultType.Accepted, gatewayReference);
+        // Arrange - Create notification and set status to Succeeded with an operationId
+        var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
+        string operationId = Guid.NewGuid().ToString();
+        await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
 
-        string queueName = factory.WolverineSettings!.SmsSendResultQueueName;
+        string queueName = factory.WolverineSettings!.EmailSendResultQueueName;
 
-        var command = new SmsSendResultCommand
+        var command = new EmailSendResultCommand
         {
             NotificationId = notification.Id,
-            GatewayReference = gatewayReference,
-            SendResult = SmsNotificationResultType.Delivered.ToString()
+            OperationId = operationId,
+            SendResult = EmailNotificationResultType.Delivered.ToString()
         };
 
-        // Act - Send the command to the ASB queue (simulating the SMS service)
+        // Act - Send the command to the ASB queue (simulating the email service)
         await _fixture.DrainQueueAsync(queueName);
         await factory.SendToQueueAsync(queueName, command);
 
@@ -53,9 +47,9 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
             {
                 var result = await PostgreUtil.RunSqlReturnOutput<string>(
                     _fixture.PostgresConnectionString,
-                    "SELECT result FROM notifications.smsnotifications WHERE alternateid = $1",
+                    "SELECT result FROM notifications.emailnotifications WHERE alternateid = $1",
                     new NpgsqlParameter { Value = notification.Id });
-                return result == SmsNotificationResultType.Delivered.ToString();
+                return result == EmailNotificationResultType.Delivered.ToString();
             },
             maxAttempts: 20,
             delayMs: 500,
@@ -65,29 +59,29 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
     }
 
     [Fact]
-    public async Task SmsSendResult_WhenDatabaseThrowsNpgsqlException_RetriesAndMovesToDeadLetterQueue()
+    public async Task EmailSendResult_WhenDatabaseThrowsNpgsqlException_RetriesAndMovesToDeadLetterQueue()
     {
         // Arrange - Create mock service that simulates database errors
         int attemptCount = 0;
-        var mockService = new Mock<ISmsNotificationService>();
+        var mockService = new Mock<IEmailNotificationService>();
         mockService
-            .Setup(s => s.UpdateSendStatus(It.IsAny<SmsSendOperationResult>()))
-            .Callback<SmsSendOperationResult>(_ => Interlocked.Increment(ref attemptCount))
+            .Setup(s => s.UpdateSendStatus(It.IsAny<Core.Models.Notification.EmailSendOperationResult>()))
+            .Callback<Core.Models.Notification.EmailSendOperationResult>(_ => Interlocked.Increment(ref attemptCount))
             .ThrowsAsync(new NpgsqlException("Simulated database error"));
 
         _fixture.ResetInstalledMocks();
-        _fixture.InstallService<ISmsNotificationService>(mockService.Object);
+        _fixture.InstallService<IEmailNotificationService>(mockService.Object);
         var factory = _fixture.WebHost;
-        var policy = factory.WolverineSettings!.SmsSendResultQueuePolicy;
+        var policy = factory.WolverineSettings!.EmailSendResultQueuePolicy;
         int expectedAttempts = 1 + policy.CooldownDelaysMs.Length + policy.ScheduleDelaysMs.Length;
 
-        string queueName = factory.WolverineSettings!.SmsSendResultQueueName;
+        string queueName = factory.WolverineSettings!.EmailSendResultQueueName;
 
-        var command = new SmsSendResultCommand
+        var command = new EmailSendResultCommand
         {
             NotificationId = Guid.NewGuid(),
-            GatewayReference = Guid.NewGuid().ToString(),
-            SendResult = SmsNotificationResultType.Delivered.ToString()
+            OperationId = Guid.NewGuid().ToString(),
+            SendResult = EmailNotificationResultType.Delivered.ToString()
         };
 
         // Act - Send a command that will trigger NpgsqlException on every attempt
@@ -108,21 +102,85 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
     }
 
     [Fact]
-    public async Task SmsSendResult_WhenNotificationNotFound_RetriesAndSavesDeadDeliveryReport()
+    public async Task EmailSendResult_WhenSendResultIsUnknown_SavesDeadDeliveryReportAndDiscardsMessage()
+    {
+        // Arrange - mock service to confirm the handler short-circuits before UpdateEmailSendStatus
+        var mockService = new Mock<IEmailNotificationService>(MockBehavior.Strict);
+
+        _fixture.ResetInstalledMocks();
+        _fixture.InstallService<IEmailNotificationService>(mockService.Object);
+        var factory = _fixture.WebHost;
+        string operationId = Guid.NewGuid().ToString();
+        string queueName = factory.WolverineSettings!.EmailSendResultQueueName;
+
+        var command = new EmailSendResultCommand
+        {
+            NotificationId = Guid.NewGuid(),
+            OperationId = operationId,
+            SendResult = "UnknownResultValue_XYZ"
+        };
+
+        // Act - Send command with an unrecognized SendResult value
+        await _fixture.DrainQueueAsync(queueName);
+        await factory.SendToQueueAsync(queueName, command);
+
+        // Assert - Dead delivery report should be saved to the database
+        DeadDeliveryReportRow? deadReport = null;
+        var deadReportFound = await WaitForUtils.WaitForAsync(
+            async () =>
+            {
+                deadReport = await PostgreUtil.GetDeadDeliveryReportByOperationId(
+                    _fixture.PostgresConnectionString,
+                    operationId);
+                return deadReport is not null;
+            },
+            maxAttempts: 20,
+            delayMs: 500,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(deadReport);
+        Assert.False(deadReport.Resolved);
+        Assert.Equal(1, deadReport.AttemptCount);
+        Assert.Equal("UNRECOGNIZED_SEND_RESULT", deadReport.Reason);
+        Assert.Equal(DeliveryReportChannel.AzureCommunicationServices, deadReport.Channel);
+        Assert.True(deadReportFound, "Dead delivery report should be saved when SendResult is unrecognized");
+
+        // Assert - ArgumentException fires before the service is reached; UpdateEmailSendStatus must never be called
+        mockService.Verify(
+            s => s.UpdateSendStatus(It.IsAny<Core.Models.Notification.EmailSendOperationResult>()),
+            Times.Never);
+
+        // Assert - Message is discarded, not moved to the dead letter queue
+        var dlqEmpty = await ServiceBusTestUtils.WaitForDeadLetterEmptyAsync(
+            _fixture.ServiceBusConnectionString,
+            queueName,
+            TimeSpan.FromSeconds(5));
+        Assert.True(dlqEmpty, "Dead letter queue should be empty — unrecognized SendResult is saved to dead delivery reports, not DLQ");
+
+        // Assert - Queue itself is empty (no retries; ArgumentException is not retried)
+        var queueEmpty = await ServiceBusTestUtils.WaitForEmptyAsync(
+            _fixture.ServiceBusConnectionString,
+            queueName,
+            TimeSpan.FromSeconds(5));
+        Assert.True(queueEmpty, "Queue should be empty — unknown SendResult should not be retried");
+    }
+
+    [Fact]
+    public async Task EmailSendResult_WhenNotificationNotFound_RetriesAndSavesDeadDeliveryReport()
     {
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
-        var policy = factory.WolverineSettings!.SmsSendResultQueuePolicy;
+        var policy = factory.WolverineSettings!.EmailSendResultQueuePolicy;
         int expectedAttempts = 1 + policy.CooldownDelaysMs.Length + policy.ScheduleDelaysMs.Length;
-        string queueName = factory.WolverineSettings!.SmsSendResultQueueName;
-        string gatewayReference = Guid.NewGuid().ToString();
+        string queueName = factory.WolverineSettings!.EmailSendResultQueueName;
+        string operationId = Guid.NewGuid().ToString();
 
         // Act - Send a command with a notificationId that doesn't exist in the database
-        var command = new SmsSendResultCommand
+        var command = new EmailSendResultCommand
         {
             NotificationId = Guid.NewGuid(),
-            GatewayReference = gatewayReference,
-            SendResult = SmsNotificationResultType.Accepted.ToString()
+            OperationId = operationId,
+            SendResult = EmailNotificationResultType.Delivered.ToString()
         };
         await _fixture.DrainQueueAsync(queueName);
         await factory.SendToQueueAsync(queueName, command);
@@ -132,9 +190,9 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
         var deadReportFound = await WaitForUtils.WaitForAsync(
             async () =>
             {
-                deadReport = await PostgreUtil.GetDeadDeliveryReportByGatewayReference(
+                deadReport = await PostgreUtil.GetDeadDeliveryReportByOperationId(
                     _fixture.PostgresConnectionString,
-                    gatewayReference);
+                    operationId);
                 return deadReport is not null;
             },
             maxAttempts: 40,
@@ -143,7 +201,7 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
 
         Assert.True(deadReportFound, "Dead delivery report should be saved after retries are exhausted");
         Assert.Equal("RETRY_THRESHOLD_EXCEEDED", deadReport!.Reason);
-        Assert.Equal(DeliveryReportChannel.LinkMobility, deadReport.Channel);
+        Assert.Equal(DeliveryReportChannel.AzureCommunicationServices, deadReport.Channel);
         Assert.Equal(expectedAttempts, deadReport.AttemptCount);
         Assert.False(deadReport.Resolved);
 
@@ -165,31 +223,31 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
     }
 
     [Fact]
-    public async Task SmsSendResult_WhenNotificationExpired_SavesDeadDeliveryReportWithoutRetry()
+    public async Task EmailSendResult_WhenNotificationExpired_SavesDeadDeliveryReportWithoutRetry()
     {
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
 
-        // Arrange - Create notification, set gatewayReference via Accepted status,
-        // then expire it. Must set gatewayReference before expiring — the SQL function
+        // Arrange - Create notification, set operationId via Succeeded status,
+        // then expire it. Must set operationId before expiring — the SQL function
         // blocks updates on expired notifications.
-        string gatewayReference = Guid.NewGuid().ToString();
-        string queueName = factory.WolverineSettings!.SmsSendResultQueueName;
-        var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification(factory);
-        await PostgreUtil.UpdateSmsSendStatus(factory, notification.Id, SmsNotificationResultType.Accepted, gatewayReference);
+        string operationId = Guid.NewGuid().ToString();
+        string queueName = factory.WolverineSettings!.EmailSendResultQueueName;
+        var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
+        await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
 
         // Now expire the notification by backdating its expiry time
         await PostgreUtil.RunSql(
             _fixture.PostgresConnectionString,
-            "UPDATE notifications.smsnotifications SET expirytime = now() - interval '1 minute' WHERE alternateid = $1",
+            "UPDATE notifications.emailnotifications SET expirytime = now() - interval '1 minute' WHERE alternateid = $1",
             new NpgsqlParameter { Value = notification.Id });
 
         // Act - Send send-result command for the expired notification
-        var command = new SmsSendResultCommand
+        var command = new EmailSendResultCommand
         {
             NotificationId = notification.Id,
-            GatewayReference = gatewayReference,
-            SendResult = SmsNotificationResultType.Accepted.ToString()
+            OperationId = operationId,
+            SendResult = EmailNotificationResultType.Delivered.ToString()
         };
         await _fixture.DrainQueueAsync(queueName);
         await factory.SendToQueueAsync(queueName, command);
@@ -199,9 +257,9 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
         var deadReportFound = await WaitForUtils.WaitForAsync(
             async () =>
             {
-                deadReport = await PostgreUtil.GetDeadDeliveryReportByGatewayReference(
+                deadReport = await PostgreUtil.GetDeadDeliveryReportByOperationId(
                     _fixture.PostgresConnectionString,
-                    gatewayReference);
+                    operationId);
                 return deadReport is not null;
             },
             maxAttempts: 20,
@@ -210,7 +268,7 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
 
         Assert.True(deadReportFound, "Dead delivery report should be saved for expired notifications");
         Assert.Equal("NOTIFICATION_EXPIRED", deadReport!.Reason);
-        Assert.Equal(DeliveryReportChannel.LinkMobility, deadReport.Channel);
+        Assert.Equal(DeliveryReportChannel.AzureCommunicationServices, deadReport.Channel);
         Assert.Equal(1, deadReport.AttemptCount);
         Assert.False(deadReport.Resolved);
 
@@ -232,83 +290,19 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
     }
 
     [Fact]
-    public async Task SmsSendResult_WhenSendResultIsUnknown_SavesDeadDeliveryReportAndDiscardsMessage()
-    {
-        // Arrange - mock service to confirm the handler short-circuits before UpdateSendStatus
-        var mockService = new Mock<ISmsNotificationService>(MockBehavior.Strict);
-
-        _fixture.ResetInstalledMocks();
-        _fixture.InstallService<ISmsNotificationService>(mockService.Object);
-        var factory = _fixture.WebHost;
-        string gatewayReference = Guid.NewGuid().ToString();
-        string queueName = factory.WolverineSettings!.SmsSendResultQueueName;
-
-        var command = new SmsSendResultCommand
-        {
-            NotificationId = Guid.NewGuid(),
-            GatewayReference = gatewayReference,
-            SendResult = "UnknownResultValue_XYZ"
-        };
-
-        // Act - Send command with an unrecognized SendResult value
-        await _fixture.DrainQueueAsync(queueName);
-        await factory.SendToQueueAsync(queueName, command);
-
-        // Assert - Dead delivery report should be saved to the database
-        DeadDeliveryReportRow? deadReport = null;
-        var deadReportFound = await WaitForUtils.WaitForAsync(
-            async () =>
-            {
-                deadReport = await PostgreUtil.GetDeadDeliveryReportByGatewayReference(
-                    _fixture.PostgresConnectionString,
-                    gatewayReference);
-                return deadReport is not null;
-            },
-            maxAttempts: 20,
-            delayMs: 500,
-            cancellationToken: TestContext.Current.CancellationToken);
-
-        Assert.NotNull(deadReport);
-        Assert.False(deadReport.Resolved);
-        Assert.Equal(1, deadReport.AttemptCount);
-        Assert.Equal("UNRECOGNIZED_SEND_RESULT", deadReport.Reason);
-        Assert.Equal(DeliveryReportChannel.LinkMobility, deadReport.Channel);
-        Assert.True(deadReportFound, "Dead delivery report should be saved when SendResult is unrecognized");
-
-        // Assert - ArgumentException fires before the service is reached; UpdateSendStatus must never be called
-        mockService.Verify(
-            s => s.UpdateSendStatus(It.IsAny<SmsSendOperationResult>()),
-            Times.Never);
-
-        // Assert - Message is discarded, not moved to the dead letter queue
-        var dlqEmpty = await ServiceBusTestUtils.WaitForDeadLetterEmptyAsync(
-            _fixture.ServiceBusConnectionString,
-            queueName,
-            TimeSpan.FromSeconds(5));
-        Assert.True(dlqEmpty, "Dead letter queue should be empty — unrecognized SendResult is saved to dead delivery reports, not DLQ");
-
-        // Assert - Queue itself is empty (no retries; ArgumentException is not retried)
-        var queueEmpty = await ServiceBusTestUtils.WaitForEmptyAsync(
-            _fixture.ServiceBusConnectionString,
-            queueName,
-            TimeSpan.FromSeconds(5));
-        Assert.True(queueEmpty, "Queue should be empty — unknown SendResult should not be retried");
-    }
-
-    [Fact]
-    public async Task SmsSendResult_WhenBothIdentifiersEmpty_SavesDeadDeliveryReportWithoutRetry()
+    public async Task EmailSendResult_WhenBothIdentifiersEmpty_SavesDeadDeliveryReportWithoutRetry()
     {
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
-        string queueName = factory.WolverineSettings!.SmsSendResultQueueName;
+        string queueName = factory.WolverineSettings!.EmailSendResultQueueName;
 
-        // NotificationId = Guid.Empty and GatewayReference = null causes
-        // InvalidNotificationIdentifierException in SmsNotificationRepository.UpdateSendStatus
-        var command = new SmsSendResultCommand
+        // NotificationId = Guid.Empty and OperationId = null causes
+        // InvalidNotificationIdentifierException in EmailNotificationRepository.UpdateSendStatus
+        var command = new EmailSendResultCommand
         {
             NotificationId = Guid.Empty,
-            GatewayReference = null,
-            SendResult = SmsNotificationResultType.Delivered.ToString()
+            OperationId = null,
+            SendResult = EmailNotificationResultType.Delivered.ToString()
         };
 
         // Act
@@ -324,7 +318,7 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
                 deadReport = await PostgreUtil.GetLatestDeadDeliveryReportByReasonAfterId(
                     _fixture.PostgresConnectionString,
                     "INVALID_NOTIFICATION_IDENTIFIER",
-                    DeliveryReportChannel.LinkMobility,
+                    DeliveryReportChannel.AzureCommunicationServices,
                     minimumReportId);
 
                 return deadReport is not null;
@@ -335,7 +329,7 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
 
         Assert.True(deadReportFound, "Dead delivery report should be saved when both identifiers are empty");
         Assert.Equal("INVALID_NOTIFICATION_IDENTIFIER", deadReport!.Reason);
-        Assert.Equal(DeliveryReportChannel.LinkMobility, deadReport.Channel);
+        Assert.Equal(DeliveryReportChannel.AzureCommunicationServices, deadReport.Channel);
         Assert.Equal(1, deadReport.AttemptCount);
         Assert.False(deadReport.Resolved);
 

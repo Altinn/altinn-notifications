@@ -85,7 +85,6 @@ jobs:
               - 'components/api/Altinn.Notifications.API.slnx'
               - 'components/api/test/Altinn.Notifications.Tests/**'
               - 'components/api/test/Altinn.Notifications.IntegrationTests/**'
-              - 'components/api/test/Altinn.Notifications.IntegrationTestsASB/**'
             shared:
               - 'Directory.Packages.props'
               - 'global.json'
@@ -239,16 +238,6 @@ jobs:
           --collect:"XPlat Code Coverage" \
           --results-directory TestResults/api-integration/ \
           --logger "trx;LogFileName=api-integration.trx" \
-          --configuration Release \
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-      - name: Run API ASB integration tests
-        timeout-minutes: 30
-        run: |
-          dotnet test components/api/test/Altinn.Notifications.IntegrationTestsASB/Altinn.Notifications.IntegrationTestsASB.csproj \
-          -v q \
-          --collect:"XPlat Code Coverage" \
-          --results-directory TestResults/api-integration-asb/ \
-          --logger "trx;LogFileName=api-integration-asb.trx" \
           --configuration Release \
           -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
       - name: Upload test results

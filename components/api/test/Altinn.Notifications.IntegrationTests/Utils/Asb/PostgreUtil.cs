@@ -2,14 +2,13 @@ using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Models.Orders;
 using Altinn.Notifications.Core.Persistence;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
 
 using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Utils;
+namespace Altinn.Notifications.IntegrationTests.Utils.Asb;
 
 /// <summary>
 /// Database utility methods for ASB integration tests.
