@@ -35,6 +35,12 @@ public class SpyContactPointServiceFactory : WebApplicationFactory<Program>
             .AddJsonFile("appsettings.integrationtest.json")
             .Build();
 
+        // Settings applied through UseSetting are visible while Program.cs is still building the service collection.
+        foreach (var setting in ServiceUtil.GetDatabaseOverrides())
+        {
+            builder.UseSetting(setting.Key, setting.Value);
+        }
+
         builder.ConfigureAppConfiguration((hostingContext, config) =>
         {
             config.AddConfiguration(configuration);
