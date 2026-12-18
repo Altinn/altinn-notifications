@@ -1,28 +1,49 @@
+using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Infrastructure;
+using Xunit;
 
+[assembly: AssemblyFixture(typeof(Altinn.Notifications.IntegrationTests.Infrastructure.IntegrationTestApiAsbContainersFixture))]
+
+namespace Altinn.Notifications.IntegrationTests.Infrastructure;
+
+/// <summary>
+/// Assembly fixture that starts the PostgreSQL and Service Bus emulator containers once, migrates the
+/// database and exposes the shared API test host. Persistence tests and endpoint tests use the same database.
+/// </summary>
 public class IntegrationTestApiAsbContainersFixture : IntegrationTestContainersFixture
 {
-    /// <summary>
-    /// Gets the shared API ASB test host instance.
-    /// </summary>
-    public IntegrationTestWebApplicationFactory WebHost { get; private set; } = null!;
+    private readonly Lazy<IntegrationTestWebApplicationFactory> _webHost;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="IntegrationTestApiAsbContainersFixture"/> class.
+    /// </summary>
+    public IntegrationTestApiAsbContainersFixture()
+    {
+        _webHost = new Lazy<IntegrationTestWebApplicationFactory>(() => new IntegrationTestWebApplicationFactory(this).Initialize());
+    }
+
+    /// <summary>
+    /// Gets the shared API test host instance. The host is created on first access.
+    /// </summary>
+    public IntegrationTestWebApplicationFactory WebHost => _webHost.Value;
+
+    /// <inheritdoc/>
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
 
-        WebHost = new IntegrationTestWebApplicationFactory(this)
-            .Initialize();
+        ServiceUtil.UseDatabase(PostgresConnectionString);
+        ServiceUtil.EnsureDatabaseMigrated();
     }
 
+    /// <inheritdoc/>
     public override async ValueTask DisposeAsync()
     {
-        if (WebHost != null)
+        if (_webHost.IsValueCreated)
         {
-            await WebHost.DisposeAsync();
+            await _webHost.Value.DisposeAsync();
         }
 
         await base.DisposeAsync();

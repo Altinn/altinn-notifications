@@ -4,8 +4,7 @@ using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Services.Interfaces;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
-using Altinn.Notifications.IntegrationTestsASB.Utils;
+using Altinn.Notifications.IntegrationTests.Utils.Asb;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
@@ -18,7 +17,7 @@ using Npgsql;
 
 using Xunit;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class SmsDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixture fixture)

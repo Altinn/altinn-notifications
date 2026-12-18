@@ -1,25 +1,56 @@
+using Altinn.Common.AccessToken.Services;
+using Altinn.Notifications.Core.Integrations;
+using Altinn.Notifications.Core.Services;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Extensions;
 using Altinn.Notifications.Integrations.Configuration;
+using Altinn.Notifications.Models.Email;
+using Altinn.Notifications.Models.Orders;
+using Altinn.Notifications.Models.Sms;
 using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
+using Altinn.Notifications.Tests.Notifications.Mocks.Authentication;
+
+using AltinnCore.Authentication.JwtCookie;
+
+using FluentValidation;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
 using Npgsql;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Infrastructure;
+namespace Altinn.Notifications.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// WebApplicationFactory for API ASB integration tests.
-/// Boots the real Program.cs with test-specific configuration and service overrides.
+/// WebApplicationFactory for API integration tests.
+/// Boots the real Program.cs against the containerized PostgreSQL and Azure Service Bus emulator.
+/// Services used by endpoint and message handler tests are registered as delegated services
+/// that can be replaced per test with InstallService.
 /// </summary>
 public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixture fixture)
     : IntegrationTestWebApplicationFactoryBase<Program, IntegrationTestWebApplicationFactory>(fixture)
 {
+    private HttpClient? _sharedClient;
+
     /// <summary>
     /// Gets the Wolverine settings loaded from configuration.
     /// </summary>
     public WolverineSettings? WolverineSettings { get; private set; }
+
+    /// <summary>
+    /// Gets a shared client for the host. Default request headers are cleared on every access.
+    /// </summary>
+    public HttpClient SharedClient
+    {
+        get
+        {
+            _sharedClient ??= CreateClient();
+            _sharedClient.DefaultRequestHeaders.Clear();
+            return _sharedClient;
+        }
+    }
 
     /// <inheritdoc/>
     protected override Dictionary<string, string?> GetFixtureConfigOverrides() => new()
@@ -29,7 +60,11 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
         ["PostgreSQLSettings:AdminConnectionString"] = Fixture.PostgresConnectionString,
         ["PostgreSQLSettings:NotificationsDbAdminPwd"] = string.Empty,
         ["PostgreSQLSettings:NotificationsDbPwd"] = string.Empty,
-        ["PostgreSQLSettings:MigrationScriptPath"] = FindMigrationPath()
+        ["PostgreSQLSettings:MigrationScriptPath"] = FindMigrationPath(),
+
+        // The database is migrated once by the assembly fixture. Yuniql keeps its configuration
+        // in a process-wide singleton, so test hosts must not run migrations themselves.
+        ["PostgreSQLSettings:EnableDBConnection"] = "false"
     };
 
     /// <inheritdoc/>
@@ -47,6 +82,13 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
             ResourceLinkExtensions.Initialize(uri);
         }
 
+        // Database overrides can re-enable workers even when static test task counts are zero.
+        var workers = services.Where(s => s.ImplementationType == typeof(ProcessItemsBackgroundService)).ToList();
+        foreach (var worker in workers)
+        {
+            services.Remove(worker);
+        }
+
         services.Replace(ServiceDescriptor.Singleton(sp =>
         {
             var dataSourceBuilder = new NpgsqlDataSourceBuilder(Fixture.PostgresConnectionString);
@@ -55,9 +97,34 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
             return dataSourceBuilder.Build();
         }));
 
-        RegisterDelegatedService<IEmailNotificationService>(services);
+        RegisterDelegatedService<IStatusFeedService>(services);
         RegisterDelegatedService<ISmsNotificationService>(services);
+        RegisterDelegatedService<IOrderProcessingService>(services);
+        RegisterDelegatedService<IEmailNotificationService>(services);
         RegisterDelegatedService<IAltinnServiceUpdateService>(services);
+        RegisterDelegatedService<INotificationScheduleService>(services);
+        RegisterDelegatedService<IOrderRequestService>(services);
+        RegisterDelegatedService<ISmsNotificationSummaryService>(services);
+        RegisterDelegatedService<IEmailNotificationSummaryService>(services);
+        RegisterDelegatedService<INotificationDeliveryManifestService>(services);
+        RegisterDelegatedService<IGetOrderService>(services);
+        RegisterDelegatedService<ICancelOrderService>(services);
+        RegisterDelegatedService<INotificationLogService>(services);
+        RegisterDelegatedService<IMetricsService>(services);
+        RegisterDelegatedService<IDashboardService>(services);
+        RegisterDelegatedService<IDateTimeService>(services);
+        RegisterDelegatedService<IInstantOrderRequestService>(services);
+        RegisterDelegatedService<IComposedEmailOrderRequestService>(services);
+        RegisterDelegatedService<IValidator<SmsNotificationOrderRequestExt>>(services);
+        RegisterDelegatedService<IValidator<EmailNotificationOrderRequestExt>>(services);
+        RegisterDelegatedService<IValidator<InstantNotificationOrderRequestExt>>(services);
+        RegisterDelegatedService<IValidator<InstantSmsNotificationOrderRequestExt>>(services);
+        RegisterDelegatedService<IValidator<InstantEmailNotificationOrderRequestExt>>(services);
+        RegisterDelegatedService<IServiceOwnerService>(services);
+        RegisterDelegatedService<IDialogportenClient>(services);
+
+        services.Replace(ServiceDescriptor.Singleton<IPostConfigureOptions<JwtCookieOptions>, JwtCookiePostConfigureOptionsStub>());
+        services.Replace(ServiceDescriptor.Singleton<IPublicSigningKeyProvider, PublicSigningKeyProviderMock>());
     }
 
     /// <inheritdoc/>

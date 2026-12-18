@@ -1,6 +1,6 @@
 using Altinn.Notifications.Core.Enums;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Utils;
+namespace Altinn.Notifications.IntegrationTests.Utils.Asb;
 
 /// <summary>
 /// Represents a row from the deaddeliveryreports table, used for test assertions.

@@ -5,7 +5,6 @@ using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Integrations.Wolverine;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
@@ -23,7 +22,7 @@ using Wolverine.Transports;
 
 using Xunit;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class DynamicListenerTests(IntegrationTestApiAsbContainersFixture fixture)

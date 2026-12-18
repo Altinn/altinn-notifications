@@ -22,7 +22,8 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.DashboardController;
 
-public class DashboardControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class DashboardControllerTests
 {
     private const string _basePath = "/notifications/api/v1/future/dashboard";
     private const string _validScope = "altinn:notifications.support.admin";
@@ -34,11 +35,11 @@ public class DashboardControllerTests : IClassFixture<IntegrationTestWebApplicat
 
     private readonly JsonSerializerOptions _options;
     private readonly Mock<IDashboardService> _serviceMock;
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public DashboardControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public DashboardControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
 
         _options = new JsonSerializerOptions
         {

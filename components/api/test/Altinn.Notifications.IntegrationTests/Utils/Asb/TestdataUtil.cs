@@ -5,7 +5,7 @@ using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Models.NotificationTemplate;
 using Altinn.Notifications.Core.Models.Orders;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Utils;
+namespace Altinn.Notifications.IntegrationTests.Utils.Asb;
 
 /// <summary>
 /// Utility class for creating test data objects.

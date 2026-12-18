@@ -3,8 +3,7 @@ using System.Text.Json;
 using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Services.Interfaces;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
-using Altinn.Notifications.IntegrationTestsASB.Utils;
+using Altinn.Notifications.IntegrationTests.Utils.Asb;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
 using Azure.Messaging.ServiceBus;
@@ -15,7 +14,7 @@ using Npgsql;
 
 using Xunit;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixture fixture)
