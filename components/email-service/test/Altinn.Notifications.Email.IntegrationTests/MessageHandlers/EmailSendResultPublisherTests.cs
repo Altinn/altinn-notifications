@@ -1,9 +1,8 @@
 using System.Text.Json;
-
 using Altinn.Notifications.Email.Core.Dependencies;
 using Altinn.Notifications.Email.Core.Models;
 using Altinn.Notifications.Email.Core.Status;
-using Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
+using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
@@ -11,7 +10,7 @@ using Moq;
 
 using Xunit;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.Email.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class EmailSendResultPublisherTests(IntegrationTestEmailContainersFixture fixture)

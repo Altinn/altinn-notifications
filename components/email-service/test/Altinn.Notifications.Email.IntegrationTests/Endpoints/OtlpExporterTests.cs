@@ -1,21 +1,14 @@
 using System.Net;
 
-using Altinn.Notifications.Email.Health;
-
-using Microsoft.AspNetCore.Hosting;
-
+using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Xunit;
 
 namespace Altinn.Notifications.Email.IntegrationTests.Endpoints;
 
-public class OtlpExporterTests : IClassFixture<IntegrationTestWebApplicationFactory<HealthCheck>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class OtlpExporterTests(IntegrationTestEmailContainersFixture fixture)
 {
-    private readonly IntegrationTestWebApplicationFactory<HealthCheck> _factory;
-
-    public OtlpExporterTests(IntegrationTestWebApplicationFactory<HealthCheck> factory)
-    {
-        _factory = factory;
-    }
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
 
     [Fact]
     public async Task Startup_WithOtlpEndpointConfigured_ReturnsHealthy()

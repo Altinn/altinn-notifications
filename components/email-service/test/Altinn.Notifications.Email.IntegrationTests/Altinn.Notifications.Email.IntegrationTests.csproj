@@ -17,6 +17,18 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<None Include="..\..\..\shared\test\Altinn.Notifications.Shared.TestInfrastructure\container-images.json" Link="container-images.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+
+		<None Include="Infrastructure\config.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+
+		<None Update="appsettings.integrationtest.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+
 		<None Update="xunit.runner.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>

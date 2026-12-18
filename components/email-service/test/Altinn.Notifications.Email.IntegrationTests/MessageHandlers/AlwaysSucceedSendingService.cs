@@ -1,6 +1,6 @@
 ﻿using Altinn.Notifications.Email.Core.Sending;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.Email.IntegrationTests.MessageHandlers;
 
 /// <summary>
 /// Test double for <see cref="ISendingService"/> that always succeeds immediately,
