@@ -48,6 +48,21 @@ public class EmailServiceClient : IEmailServiceClient
         _emailClient = new EmailClient(communicationServicesSettings.ConnectionString, emailClientOptions);
     }
 
+    /// <summary>
+    /// Initializes a client with an existing ACS email client.
+    /// </summary>
+    internal EmailServiceClient(
+        EmailClient emailClient,
+        EmailServiceAdminSettings emailServiceAdminSettings,
+        IHttpClientFactory httpClientFactory,
+        ILogger<EmailServiceClient> logger)
+    {
+        _emailClient = emailClient;
+        _logger = logger;
+        _httpClientFactory = httpClientFactory;
+        _emailServiceAdminSettings = emailServiceAdminSettings;
+    }
+
     /// <inheritdoc/>
     public async Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
     {
@@ -69,6 +84,11 @@ public class EmailServiceClient : IEmailServiceClient
         {
             await _emailClient.SendAsync(WaitUntil.Started, emailMessage, email.NotificationId, cancellationToken);
 
+            return email.NotificationId;
+        }
+        catch (RequestFailedException e) when (e.ErrorCode == ErrorTypes.OperationIdAlreadyExists)
+        {
+            _logger.LogWarning(e, "// EmailServiceClient // SendEmail // ACS operationid already exists for NotificationId {NotificationId}.", email.NotificationId);
             return email.NotificationId;
         }
         catch (RequestFailedException e)

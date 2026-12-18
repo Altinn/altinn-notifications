@@ -1,5 +1,7 @@
 ﻿using System.Net;
+using System.Text;
 
+using Altinn.Notifications.Email.Core.Dependencies;
 using Altinn.Notifications.Email.Core.Exceptions;
 using Altinn.Notifications.Email.Core.Sending;
 using Altinn.Notifications.Email.Core.Status;
@@ -7,12 +9,16 @@ using Altinn.Notifications.Email.Integrations.Clients;
 using Altinn.Notifications.Email.Integrations.Configuration;
 
 using Azure;
+using Azure.Core.Pipeline;
 
 using Microsoft.Extensions.Logging;
 
 using Moq;
 
 using Xunit;
+
+using AcsEmailClient = Azure.Communication.Email.EmailClient;
+using AcsEmailClientOptions = Azure.Communication.Email.EmailClientOptions;
 
 namespace Altinn.Notifications.Email.Tests.Email.Integrations
 {
@@ -94,6 +100,64 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
 
             // Assert
             Assert.Equal(expectedResult, result);
+        }
+
+        [Fact]
+        public async Task SendEmail_OperationIdAlreadyExists_SchedulesStatusCheckWithoutRetry()
+        {
+            Guid notificationId = Guid.NewGuid();
+            int requests = 0;
+            string? operationIdHeader = null;
+            var logger = new Mock<ILogger<EmailServiceClient>>();
+            EmailServiceClient client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    requests++;
+                    operationIdHeader = request.Headers.GetValues("Operation-Id").Single();
+                    return AcsConflict("OperationIdAlreadyExists");
+                },
+                logger.Object);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+            var email = new global::Altinn.Notifications.Email.Core.Sending.Email(notificationId, "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain);
+
+            await service.SendAsync(email, TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, requests);
+            Assert.Equal(notificationId.ToString(), operationIdHeader);
+            checks.Verify(c => c.DispatchAsync(notificationId, null), Times.Once);
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
+            var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Warning);
+            var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
+            Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
+            var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
+            Assert.Contains(state, item => item.Key == "OperationId" && Equals(item.Value, notificationId));
+            Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
+        }
+
+        [Theory]
+        [InlineData("OtherConflict")]
+        [InlineData("operationidalreadyexists")]
+        public async Task SendEmail_OtherConflict_RemainsFailure(string errorCode)
+        {
+            int requests = 0;
+            EmailServiceClient client = BuildClientWithAcsResponse(
+                _ =>
+                {
+                    requests++;
+                    return AcsConflict(errorCode);
+                },
+                Mock.Of<ILogger<EmailServiceClient>>());
+            var email = new global::Altinn.Notifications.Email.Core.Sending.Email(Guid.NewGuid(), "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain);
+
+            var result = await client.SendEmail(email, TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, requests);
+            Assert.True(result.IsError);
+            Assert.Equal(EmailSendResult.Failed, result.Match(_ => EmailSendResult.Succeeded, error => error.SendResult));
         }
 
         [Theory]
@@ -241,6 +305,24 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             await Assert.ThrowsAsync<InvalidSasUrlException>(() =>
                 client.SendComposedEmail(MakeTwoAttachmentEmail(), TestContext.Current.CancellationToken)
                       .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+
+        private static EmailServiceClient BuildClientWithAcsResponse(
+            Func<HttpRequestMessage, HttpResponseMessage> respond,
+            ILogger<EmailServiceClient> logger)
+        {
+            var handler = new FakeBlobHandler((request, _) => Task.FromResult(respond(request)));
+            var options = new AcsEmailClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
+            var sdkClient = new AcsEmailClient("endpoint=https://test.communication.azure.com/;accesskey=dGVzdGtleQ==", options);
+            return new EmailServiceClient(sdkClient, new EmailServiceAdminSettings(), Mock.Of<IHttpClientFactory>(), logger);
+        }
+
+        private static HttpResponseMessage AcsConflict(string code)
+        {
+            return new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = new StringContent($"{{\"error\":{{\"code\":\"{code}\",\"message\":\"Operation conflict\"}}}}", Encoding.UTF8, "application/json")
+            };
         }
 
         private static EmailServiceClient BuildClientWithHandler(
