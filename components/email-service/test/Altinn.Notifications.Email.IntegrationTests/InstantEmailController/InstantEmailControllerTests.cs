@@ -8,8 +8,6 @@ using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Email.Models.InstantEmail;
 
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 
@@ -273,12 +271,8 @@ public class InstantEmailControllerTests(IntegrationTestEmailContainersFixture f
 
     private HttpClient GetTestClient(ISendingService sendingService)
     {
-        return _factory.WithWebHostBuilder(builder =>
-        {
-            builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton(sendingService);
-            });
-        }).CreateClient();
+        fixture.ResetInstalledMocks();
+        fixture.InstallService(sendingService);
+        return _factory.CreateClient();
     }
 }
