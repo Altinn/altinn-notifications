@@ -8,6 +8,8 @@ using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Email.Models.InstantEmail;
 
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Xunit;
 
