@@ -145,16 +145,6 @@ public class EmailServiceClient : IEmailServiceClient
     }
 
     /// <summary>
-    /// Check the email sending operation status using the notification alternate ID.
-    /// </summary>
-    /// <param name="operationId">The notification alternate ID used as the ACS operation identifier.</param>
-    /// <returns>An email send result.</returns>
-    public Task<Core.Status.EmailSendResult> GetOperationUpdate(Guid operationId)
-    {
-        return GetOperationUpdate(operationId.ToString());
-    }
-
-    /// <summary>
     /// Check the email sending operation status using the ACS operation ID.
     /// </summary>
     /// <param name="operationId">The ACS operation identifier.</param>

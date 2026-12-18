@@ -40,7 +40,7 @@ public class EmailServiceClientTests(EmailServiceClientTests.KestrelAcsMockFacto
         var sent = await client.SendEmail(NewEmail(recipient), TestContext.Current.CancellationToken);
         Guid operationId = sent.Match(id => id, error => throw new InvalidOperationException(error.SendResult.ToString()));
 
-        Assert.Equal(expected, await client.GetOperationUpdate(operationId));
+        Assert.Equal(expected, await client.GetOperationUpdate(operationId.ToString()));
     }
 
     [Theory]
