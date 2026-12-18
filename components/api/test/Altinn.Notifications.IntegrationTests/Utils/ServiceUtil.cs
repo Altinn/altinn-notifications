@@ -81,7 +81,8 @@ public static class ServiceUtil
         var builder = new ConfigurationBuilder()
             .AddJsonFile("appsettings.json")
             .AddJsonFile("appsettings.IntegrationTest.json")
-            .AddEnvironmentVariables();
+            .AddEnvironmentVariables()
+            .AddInMemoryCollection(TestDatabaseFixture.ConfigOverrides);
 
         if (envVariables != null)
         {
@@ -145,8 +146,8 @@ public static class ServiceUtil
 
     /// <summary>
     /// Runs Yuniql database migrations at most once per test run, before any test executes.
-    /// Called from the assembly fixture so that parallel test hosts never race on creating
-    /// the schema against an empty database (e.g. on a fresh CI database).
+    /// Called from <see cref="TestDatabaseFixture"/> so that parallel test hosts never race on
+    /// creating the schema against the empty database in the container.
     /// </summary>
     public static void EnsureDatabaseMigrated()
     {

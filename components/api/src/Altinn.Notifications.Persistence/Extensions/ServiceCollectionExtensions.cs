@@ -6,6 +6,7 @@ using Altinn.Notifications.Shared.Health;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Altinn.Notifications.Persistence.Extensions;
 
@@ -19,13 +20,20 @@ public static class ServiceCollectionExtensions
     /// </summary>
     /// <param name="services">service collection.</param>
     /// <param name="config">the configuration collection</param>
+    /// <remarks>
+    /// The data source reads <see cref="PostgreSqlSettings"/> from <see cref="IOptions{TOptions}"/> when it is first
+    /// resolved, not from <paramref name="config"/> when this method runs. Configuration sources that are added after
+    /// this call, such as those a <c>WebApplicationFactory</c> adds in integration tests, therefore apply as well.
+    /// </remarks>
     public static IServiceCollection AddPostgresRepositories(this IServiceCollection services, IConfiguration config)
     {
-        PostgreSqlSettings? settings = config.GetSection("PostgreSQLSettings")
-            .Get<PostgreSqlSettings>()
-            ?? throw new ArgumentNullException(nameof(config), "Required PostgreSQLSettings is missing from application configuration");
+        IConfigurationSection section = config.GetSection("PostgreSQLSettings");
+        if (!section.Exists())
+        {
+            throw new ArgumentNullException(nameof(config), "Required PostgreSQLSettings is missing from application configuration");
+        }
 
-        string connectionString = string.Format(settings.ConnectionString, settings.NotificationsDbPwd);
+        services.Configure<PostgreSqlSettings>(section);
 
         return services
             .AddSingleton<IOrderRepository, OrderRepository>()
@@ -44,9 +52,12 @@ public static class ServiceCollectionExtensions
             .AddSingleton<IUnitOfWorkRepository, UnitOfWorkRepository>()
             .AddSingleton<DbEnricher>()
             .AddNpgsqlDataSource(
-                connectionString,
+                string.Empty,
                 (serviceProvider, builder) =>
                 {
+                    PostgreSqlSettings settings = serviceProvider.GetRequiredService<IOptions<PostgreSqlSettings>>().Value;
+                    builder.ConnectionStringBuilder.ConnectionString = string.Format(settings.ConnectionString, settings.NotificationsDbPwd);
+
                     DbEnricher dbEnricher = serviceProvider.GetRequiredService<DbEnricher>();
                     builder.EnableParameterLogging(settings.LogParameters)
                         .EnableDynamicJson()
