@@ -6,7 +6,7 @@ using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
+namespace Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 
 /// <summary>
 /// WebApplicationFactory for email service ASB integration tests.
