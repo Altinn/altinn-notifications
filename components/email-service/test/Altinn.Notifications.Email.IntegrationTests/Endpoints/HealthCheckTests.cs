@@ -1,4 +1,4 @@
-﻿using Altinn.Notifications.Email.Health;
+﻿using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Shared.Health;
 using Altinn.Notifications.Shared.Telemetry;
 
@@ -12,14 +12,10 @@ using Xunit;
 
 namespace Altinn.Notifications.Email.IntegrationTests.Endpoints;
 
-public class HealthCheckTests : IClassFixture<IntegrationTestWebApplicationFactory<HealthCheck>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class HealthCheckTests(IntegrationTestEmailContainersFixture fixture)
 {
-    private readonly IntegrationTestWebApplicationFactory<HealthCheck> _factory;
-
-    public HealthCheckTests(IntegrationTestWebApplicationFactory<HealthCheck> factory)
-    {
-        _factory = factory;
-    }
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
 
     [Fact]
     public async Task Health_Test()
