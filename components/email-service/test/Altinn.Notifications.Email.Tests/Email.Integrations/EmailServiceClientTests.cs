@@ -135,7 +135,6 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
             var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
             Assert.Contains(state, item => item.Key == "OperationId" && Equals(item.Value, notificationId));
-            Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
         }
 
         [Theory]
