@@ -111,6 +111,12 @@ public class EmailServiceClient : IEmailServiceClient
     /// <inheritdoc/>
     public async Task<Result<ComposedEmailSendResult, EmailClientErrorResponse>> SendComposedEmail(ComposedEmail email, CancellationToken cancellationToken = default)
     {
+        if (email.Attachments.Count > 0 && await OperationExistsAsync(email.NotificationId, cancellationToken))
+        {
+            _logger.LogInformation("// EmailServiceClient // SendComposedEmail // Resuming ACS operation for NotificationId {NotificationId}; attachment size is unavailable.", email.NotificationId);
+            return new ComposedEmailSendResult { AlternateId = email.NotificationId };
+        }
+
         EmailMessage emailMessage = BuildEmailMessage(email);
 
         long totalAttachmentSizeBytes = await DownloadAttachmentsAsync(email, emailMessage, cancellationToken);
@@ -150,6 +156,30 @@ public class EmailServiceClient : IEmailServiceClient
             }
 
             return errorResponse;
+        }
+    }
+
+    private async Task<bool> OperationExistsAsync(Guid notificationId, CancellationToken cancellationToken)
+    {
+        var operation = new EmailSendOperation(notificationId.ToString(), _emailClient);
+        try
+        {
+            await operation.UpdateStatusAsync(cancellationToken);
+            return true;
+        }
+        catch (RequestFailedException e) when (e.Status == (int)HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+        catch (RequestFailedException e) when (e.Status == (int)HttpStatusCode.OK && operation.HasCompleted)
+        {
+            // The SDK throws for a completed failed or canceled operation, even when the lookup returned 200.
+            return true;
+        }
+        catch (RequestFailedException e)
+        {
+            _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Could not check ACS operation for NotificationId {NotificationId}", notificationId);
+            throw;
         }
     }
 

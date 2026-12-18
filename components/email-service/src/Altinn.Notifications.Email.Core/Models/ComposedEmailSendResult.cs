@@ -12,7 +12,7 @@ public class ComposedEmailSendResult
     public required Guid AlternateId { get; init; }
 
     /// <summary>
-    /// Total raw attachment size in bytes. Null for standard emails without attachments.
+    /// Total raw attachment size in bytes, or null when resuming an existing operation whose size is unknown.
     /// </summary>
     public long? TotalAttachmentSizeBytes { get; init; }
 }

@@ -35,7 +35,7 @@ public class CheckEmailSendStatusCommand
 
     /// <summary>
     /// Total raw attachment size in bytes. Carried through the polling loop
-    /// so it can be reported back once a terminal status is reached. Null for standard emails.
+    /// so it can be reported back once a terminal status is reached. Null for standard emails or when unknown.
     /// </summary>
     public long? TotalAttachmentSizeBytes { get; init; }
 }

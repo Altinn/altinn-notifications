@@ -178,6 +178,11 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             EmailServiceClient client = BuildClientWithAcsResponse(
                 request =>
                 {
+                    if (request.Method == HttpMethod.Get)
+                    {
+                        return AcsNotFound();
+                    }
+
                     Assert.Equal(notificationId.ToString(), request.Headers.GetValues("Operation-Id").Single());
                     requests++;
                     if (requests == 1)
@@ -219,6 +224,136 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
             var state = Assert.IsAssignableFrom<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2]);
             Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
+        }
+
+        [Theory]
+        [InlineData(403, "Running")]
+        [InlineData(503, "Succeeded")]
+        [InlineData(403, "Failed")]
+        [InlineData(503, "Canceled")]
+        public async Task SendComposedEmail_AcceptedBeforeSchedulingFailure_ReplaySkipsUnavailableAttachment(int blobStatus, string operationStatus)
+        {
+            Guid notificationId = Guid.NewGuid();
+            int statusRequests = 0;
+            int sendRequests = 0;
+            int downloads = 0;
+            var blobFactory = new Mock<IHttpClientFactory>();
+            blobFactory.Setup(f => f.CreateClient(nameof(EmailServiceClient)))
+                .Returns(() => new HttpClient(new FakeBlobHandler((_, _) =>
+                {
+                    downloads++;
+                    return Task.FromResult(downloads == 1
+                        ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[5]) }
+                        : new HttpResponseMessage((HttpStatusCode)blobStatus));
+                })));
+            var client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    if (request.Method == HttpMethod.Get)
+                    {
+                        statusRequests++;
+                        Assert.EndsWith($"/emails/operations/{notificationId}", request.RequestUri!.AbsolutePath);
+                        return statusRequests == 1 ? AcsNotFound() : AcsStatus(notificationId, operationStatus);
+                    }
+
+                    sendRequests++;
+                    Assert.Equal(notificationId.ToString(), request.Headers.GetValues("Operation-Id").Single());
+                    var response = new HttpResponseMessage(HttpStatusCode.Accepted)
+                    {
+                        Content = new StringContent($"{{\"id\":\"{notificationId}\",\"status\":\"Running\"}}", Encoding.UTF8, "application/json")
+                    };
+                    response.Headers.Add("Operation-Location", $"https://test.communication.azure.com/emails/operations/{notificationId}?api-version=2023-03-31");
+                    return response;
+                },
+                Mock.Of<ILogger<EmailServiceClient>>(),
+                blobFactory.Object);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            checks.Setup(c => c.DispatchAsync(notificationId, 5)).ThrowsAsync(new TimeoutException("Scheduling failed"));
+            checks.Setup(c => c.DispatchAsync(notificationId, null)).Returns(Task.CompletedTask);
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+            var email = new ComposedEmail(
+                notificationId,
+                "subject",
+                "body",
+                "from@example.com",
+                "to@example.com",
+                EmailContentType.Plain,
+                [new SasFileAttachmentReference { Filename = "file.pdf", MimeType = "application/pdf", SasUrl = "https://blob.test/file.pdf?sas=token" }]);
+
+            await Assert.ThrowsAsync<TimeoutException>(() => service.SendComposedAsync(email, TestContext.Current.CancellationToken));
+            await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, statusRequests);
+            Assert.Equal(1, sendRequests);
+            Assert.Equal(1, downloads);
+            checks.Verify(c => c.DispatchAsync(notificationId, 5), Times.Once);
+            checks.Verify(c => c.DispatchAsync(notificationId, null), Times.Once);
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
+        }
+
+        [Theory]
+        [InlineData(401)]
+        [InlineData(429)]
+        [InlineData(500)]
+        public async Task SendComposedEmail_OperationLookupFails_DoesNotDownloadOrSend(int statusCode)
+        {
+            int requests = 0;
+            var blobFactory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
+            var client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    requests++;
+                    Assert.Equal(HttpMethod.Get, request.Method);
+                    return new HttpResponseMessage((HttpStatusCode)statusCode);
+                },
+                Mock.Of<ILogger<EmailServiceClient>>(),
+                blobFactory.Object);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+
+            var error = await Assert.ThrowsAsync<RequestFailedException>(() => service.SendComposedAsync(MakeSingleAttachmentEmail(), TestContext.Current.CancellationToken));
+
+            Assert.Equal(statusCode, error.Status);
+            Assert.Equal(1, requests);
+            blobFactory.VerifyNoOtherCalls();
+            checks.VerifyNoOtherCalls();
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
+        }
+
+        [Theory]
+        [InlineData(403)]
+        [InlineData(503)]
+        public async Task SendComposedEmail_OperationNotFound_PreservesAttachmentFailureHandling(int blobStatus)
+        {
+            var client = BuildClientWithHandler((_, _) => Task.FromResult(new HttpResponseMessage((HttpStatusCode)blobStatus)));
+            var email = MakeSingleAttachmentEmail();
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+
+            if (blobStatus == 403)
+            {
+                await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+                results.Verify(
+                    r => r.DispatchAsync(It.Is<SendOperationResult>(result =>
+                        result.NotificationId == email.NotificationId && result.SendResult == EmailSendResult.Failed_InvalidSasUrl)),
+                    Times.Once);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<AttachmentDownloadException>(() => service.SendComposedAsync(email, TestContext.Current.CancellationToken));
+            }
+
+            checks.VerifyNoOtherCalls();
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
         }
 
         [Theory]
@@ -389,9 +524,17 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         {
             var handler = new FakeBlobHandler((request, _) => Task.FromResult(respond(request)));
             var options = new AcsEmailClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
+            options.Retry.MaxRetries = 0;
             var sdkClient = new AcsEmailClient("endpoint=https://test.communication.azure.com/;accesskey=dGVzdGtleQ==", options);
             return new EmailServiceClient(sdkClient, new EmailServiceAdminSettings(), httpClientFactory ?? Mock.Of<IHttpClientFactory>(), logger);
         }
+
+        private static HttpResponseMessage AcsNotFound() => new(HttpStatusCode.NotFound);
+
+        private static HttpResponseMessage AcsStatus(Guid id, string status) => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"{{\"id\":\"{id}\",\"status\":\"{status}\"}}", Encoding.UTF8, "application/json")
+        };
 
         private static HttpResponseMessage AcsConflict(string code)
         {
@@ -410,11 +553,11 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
                 .Setup(f => f.CreateClient(nameof(EmailServiceClient)))
                 .Returns(new HttpClient(new FakeBlobHandler(respond)));
 
+            var handler = new FakeBlobHandler((_, _) => Task.FromResult(AcsNotFound()));
+            var options = new AcsEmailClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
+            var sdkClient = new AcsEmailClient("endpoint=https://test.communication.azure.com/;accesskey=dGVzdGtleQ==", options);
             return new EmailServiceClient(
-                new CommunicationServicesSettings
-                {
-                    ConnectionString = "endpoint=https://test.communication.azure.com/;accesskey=testkey"
-                },
+                sdkClient,
                 new EmailServiceAdminSettings { IntermittentErrorDelay = 60, BlobDownloadConcurrency = blobConcurrency },
                 httpClientFactoryMock.Object,
                 new Mock<ILogger<EmailServiceClient>>().Object);

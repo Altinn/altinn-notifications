@@ -31,7 +31,7 @@ namespace Altinn.Notifications.Email.Core.Status
         public EmailSendResult? SendResult { get; set; }
 
         /// <summary>
-        /// Total raw attachment size in bytes; null for standard emails.
+        /// Total raw attachment size in bytes; null for standard emails or when unknown.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? TotalAttachmentSizeBytes { get; set; }
