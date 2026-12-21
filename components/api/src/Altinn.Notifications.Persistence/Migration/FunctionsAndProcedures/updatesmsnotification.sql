@@ -18,6 +18,13 @@ BEGIN
         RETURN;
     END IF;
 
+    PERFORM 1
+    FROM notifications.orders o
+    JOIN notifications.smsnotifications s ON s._orderid = o._id
+    WHERE (_alternateid IS NOT NULL AND s.alternateid = _alternateid)
+        OR (_alternateid IS NULL AND _gatewayreference IS NOT NULL AND s.gatewayreference = _gatewayreference)
+    FOR UPDATE OF o;
+
     -- Single UPDATE with conditional logic based on expiry time
     RETURN QUERY
     UPDATE notifications.smsnotifications
