@@ -1,14 +1,18 @@
 ﻿using System.Net;
 using System.Text;
+using System.Text.Json;
 
 using Altinn.Notifications.Email.Core.Dependencies;
 using Altinn.Notifications.Email.Core.Exceptions;
+using Altinn.Notifications.Email.Core.Models;
 using Altinn.Notifications.Email.Core.Sending;
 using Altinn.Notifications.Email.Core.Status;
 using Altinn.Notifications.Email.Integrations.Clients;
+using Altinn.Notifications.Email.Integrations.Clients.AzureCommunicationServices;
 using Altinn.Notifications.Email.Integrations.Configuration;
 
 using Azure;
+using Azure.Core;
 using Azure.Core.Pipeline;
 
 using Microsoft.Extensions.Logging;
@@ -296,8 +300,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
 
         [Theory]
         [InlineData(401)]
-        [InlineData(429)]
-        [InlineData(500)]
+        [InlineData(403)]
         public async Task SendComposedEmail_OperationLookupFails_DoesNotDownloadOrSend(int statusCode)
         {
             int requests = 0;
@@ -329,6 +332,97 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             Assert.Equal(error.Status, inner.Status);
             Assert.Equal(error.ErrorCode, inner.ErrorCode);
             Assert.Equal(1, requests);
+            blobFactory.VerifyNoOtherCalls();
+            checks.VerifyNoOtherCalls();
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
+        }
+
+        [Theory]
+        [InlineData(408, 60)]
+        [InlineData(429, 17)]
+        [InlineData(500, 60)]
+        [InlineData(503, 60)]
+        [InlineData(0, 60)]
+        [InlineData(-1, 60)]
+        public async Task SendComposedEmail_TransientOperationLookupFailure_DispatchesFailureAndResourceLimit(int statusCode, int expectedDelay)
+        {
+            int requests = 0;
+            var blobFactory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
+            var logger = new Mock<ILogger<EmailServiceClient>>();
+            var client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    requests++;
+                    Assert.Equal(HttpMethod.Get, request.Method);
+                    if (statusCode == 0)
+                    {
+                        throw new RequestFailedException(0, "network failure");
+                    }
+
+                    if (statusCode == -1)
+                    {
+                        throw new HttpRequestException("network failure");
+                    }
+
+                    var response = new HttpResponseMessage((HttpStatusCode)statusCode);
+                    if (statusCode == 429)
+                    {
+                        response.Headers.Add("Retry-After", "17");
+                    }
+
+                    return response;
+                },
+                logger.Object,
+                blobFactory.Object,
+                useThrottlePolicy: true);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+            var email = MakeSingleAttachmentEmail();
+            var start = DateTime.UtcNow;
+
+            await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+
+            var end = DateTime.UtcNow;
+            Assert.Equal(1, requests);
+            blobFactory.VerifyNoOtherCalls();
+            checks.VerifyNoOtherCalls();
+            results.Verify(
+                d => d.DispatchAsync(It.Is<SendOperationResult>(result =>
+                    result.NotificationId == email.NotificationId && result.SendResult == EmailSendResult.Failed_TransientError && result.TotalAttachmentSizeBytes == null)),
+                Times.Once);
+            var invocation = Assert.Single(rateLimits.Invocations);
+            var update = Assert.IsType<GenericServiceUpdate>(invocation.Arguments[0]);
+            Assert.Equal(AltinnServiceUpdateSchema.ResourceLimitExceeded, update.Schema);
+            Assert.Equal("platform-notifications-email", update.Source);
+            using var data = JsonDocument.Parse(update.Data);
+            Assert.Equal("azure-communication-services-email", data.RootElement.GetProperty("resource").GetString());
+            var resetTime = data.RootElement.GetProperty("resetTime").GetDateTime();
+            Assert.InRange(resetTime, start.AddSeconds(expectedDelay), end.AddSeconds(expectedDelay));
+            var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Error);
+            Assert.IsType<Exception>(log.Arguments[3], exactMatch: false);
+            var state = Assert.IsType<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2], exactMatch: false);
+            Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, email.NotificationId));
+            results.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task SendComposedEmail_CanceledOperationLookup_PropagatesWithoutDispatch()
+        {
+            var blobFactory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
+            var client = BuildClientWithAcsResponse(
+                _ => throw new OperationCanceledException(),
+                Mock.Of<ILogger<EmailServiceClient>>(),
+                blobFactory.Object);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.SendComposedAsync(MakeSingleAttachmentEmail(), TestContext.Current.CancellationToken));
+
             blobFactory.VerifyNoOtherCalls();
             checks.VerifyNoOtherCalls();
             results.VerifyNoOtherCalls();
@@ -529,11 +623,17 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         private static EmailServiceClient BuildClientWithAcsResponse(
             Func<HttpRequestMessage, HttpResponseMessage> respond,
             ILogger<EmailServiceClient> logger,
-            IHttpClientFactory? httpClientFactory = null)
+            IHttpClientFactory? httpClientFactory = null,
+            bool useThrottlePolicy = false)
         {
             var handler = new FakeBlobHandler((request, _) => Task.FromResult(respond(request)));
             var options = new AcsEmailClientOptions { Transport = new HttpClientTransport(new HttpClient(handler)) };
             options.Retry.MaxRetries = 0;
+            if (useThrottlePolicy)
+            {
+                options.AddPolicy(new TooManyRequestsPolicy(), HttpPipelinePosition.PerRetry);
+            }
+
             var sdkClient = new AcsEmailClient("endpoint=https://test.communication.azure.com/;accesskey=dGVzdGtleQ==", options);
             return new EmailServiceClient(sdkClient, new EmailServiceAdminSettings(), httpClientFactory ?? Mock.Of<IHttpClientFactory>(), logger);
         }

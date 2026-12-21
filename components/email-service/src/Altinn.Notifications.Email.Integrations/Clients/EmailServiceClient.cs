@@ -111,10 +111,31 @@ public class EmailServiceClient : IEmailServiceClient
     /// <inheritdoc/>
     public async Task<Result<ComposedEmailSendResult, EmailClientErrorResponse>> SendComposedEmail(ComposedEmail email, CancellationToken cancellationToken = default)
     {
-        if (email.Attachments.Count > 0 && await OperationExistsAsync(email.NotificationId, cancellationToken))
+        try
         {
-            _logger.LogInformation("// EmailServiceClient // SendComposedEmail // Resuming ACS operation for NotificationId {NotificationId}; attachment size is unavailable.", email.NotificationId);
-            return new ComposedEmailSendResult { AlternateId = email.NotificationId };
+            if (email.Attachments.Count > 0 && await OperationExistsAsync(email.NotificationId, cancellationToken))
+            {
+                _logger.LogInformation("// EmailServiceClient // SendComposedEmail // Resuming ACS operation for NotificationId {NotificationId}; attachment size is unavailable.", email.NotificationId);
+                return new ComposedEmailSendResult { AlternateId = email.NotificationId };
+            }
+        }
+        catch (RequestFailedException e) when (IsTransientLookupFailure(e))
+        {
+            _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Transient error checking ACS operation for NotificationId {NotificationId}", email.NotificationId);
+            return new EmailClientErrorResponse
+            {
+                SendResult = Core.Status.EmailSendResult.Failed_TransientError,
+                IntermittentErrorDelay = GetDelayFromString(e.Message)
+            };
+        }
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientLookupStatus((int)e.StatusCode.Value))
+        {
+            _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Network error checking ACS operation for NotificationId {NotificationId}", email.NotificationId);
+            return new EmailClientErrorResponse
+            {
+                SendResult = Core.Status.EmailSendResult.Failed_TransientError,
+                IntermittentErrorDelay = GetUnknownErrorDelay()
+            };
         }
 
         EmailMessage emailMessage = BuildEmailMessage(email);
@@ -176,10 +197,21 @@ public class EmailServiceClient : IEmailServiceClient
             // The SDK throws for a completed failed or canceled operation, even when the lookup returned 200.
             return true;
         }
-        catch (RequestFailedException e)
+        catch (RequestFailedException e) when (!IsTransientLookupFailure(e))
         {
             throw new RequestFailedException(e.Status, $"Could not check ACS operation for NotificationId {notificationId}.", e.ErrorCode, e);
         }
+    }
+
+    private static bool IsTransientLookupFailure(RequestFailedException e)
+    {
+        return IsTransientLookupStatus(e.Status) || e.ErrorCode == ErrorTypes.ExcessiveCallVolumeErrorCode;
+    }
+
+    private static bool IsTransientLookupStatus(int status)
+    {
+        return status == 0 || status == (int)HttpStatusCode.RequestTimeout || status == (int)HttpStatusCode.TooManyRequests ||
+            (status >= 500 && status < 600);
     }
 
     /// <summary>
