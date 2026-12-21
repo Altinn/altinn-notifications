@@ -6,11 +6,12 @@ using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Extensions;
 using Altinn.Notifications.Mappers;
 using Altinn.Notifications.Models.Delivery;
-
+using Altinn.Notifications.Swagger.Examples;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 using Swashbuckle.AspNetCore.Annotations;
+using Swashbuckle.AspNetCore.Filters;
 
 namespace Altinn.Notifications.Controllers;
 
@@ -46,6 +47,7 @@ public class ShipmentController : ControllerBase
     [HttpGet]
     [Route("{id:guid}")]
     [Produces("application/json")]
+    [SwaggerResponseExample(200, typeof(NotificationDeliveryManifestExtExample))]
     [SwaggerResponse(404, "No shipment with the provided identifier was found", typeof(AltinnProblemDetails))]
     [SwaggerResponse(200, "The shipment matching the provided identifier was retrieved successfully", typeof(NotificationDeliveryManifestExt))]
     [SwaggerResponse(499, "Request terminated - The client disconnected or cancelled the request", typeof(AltinnProblemDetails))]
