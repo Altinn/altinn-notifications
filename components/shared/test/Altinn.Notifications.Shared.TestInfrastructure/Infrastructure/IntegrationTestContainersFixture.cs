@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using System.Text.Json;
 
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
@@ -22,7 +21,7 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
 {
     private const string _mssqlSaPassword = "YourStrong!Passw0rd";
     private INetwork? _network;
-    private IContainer? _postgresContainer;
+    private PostgreSqlContainerFixture? _postgres;
     private IContainer? _mssqlContainer;
     private IContainer? _serviceBusEmulatorContainer;
 
@@ -36,12 +35,12 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
     /// <summary>
     /// Gets the PostgreSQL connection string (admin user).
     /// </summary>
-    public string PostgresConnectionString { get; private set; } = string.Empty;
+    public string PostgresConnectionString => _postgres?.AdminConnectionString ?? string.Empty;
 
     /// <summary>
     /// Gets the mapped PostgreSQL port.
     /// </summary>
-    public int PostgresPort { get; private set; }
+    public int PostgresPort => _postgres?.Port ?? 0;
 
     /// <summary>
     /// Gets a value indicating whether the containers are running.
@@ -80,29 +79,8 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
 
             if (postgresSettings != null)
             {
-                // Start PostgreSQL
-                _postgresContainer = new ContainerBuilder(ContainerImageUtils.GetImage("postgres"))
-                    .WithNetwork(_network)
-                    .WithNetworkAliases("postgres")
-                    .WithEnvironment("POSTGRES_USER", postgresSettings.Username)
-                    .WithEnvironment("POSTGRES_PASSWORD", postgresSettings.Password)
-                    .WithEnvironment("POSTGRES_DB", postgresSettings.Database)
-                    .WithPortBinding(5432, true)
-                    .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("pg_isready"))
-                    .WithAutoRemove(true)
-                    .Build();
-
-                await _postgresContainer.StartAsync();
-
-                PostgresPort = _postgresContainer.GetMappedPublicPort(5432);
-                PostgresConnectionString = $"Host=localhost;Port={PostgresPort};Database={postgresSettings.Database};Username={postgresSettings.Username};Password={postgresSettings.Password};SSL Mode=Disable";
-
-                await WaitForPostgresAsync();
-
-                Console.WriteLine($"PostgreSQL started on port {PostgresPort}");
-
-                // Create app role for migrations
-                await CreateAppRoleAsync(postgresSettings.AppRoleName, postgresSettings.AppRolePassword);
+                _postgres = new PostgreSqlContainerFixture(postgresSettings);
+                await _postgres.InitializeAsync();
             }
             else
             {
@@ -198,7 +176,11 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
 
             await SafeDisposeContainerAsync(_serviceBusEmulatorContainer);
             await SafeDisposeContainerAsync(_mssqlContainer);
-            await SafeDisposeContainerAsync(_postgresContainer);
+
+            if (_postgres != null)
+            {
+                await _postgres.DisposeAsync();
+            }
 
             if (_network != null)
             {
@@ -222,51 +204,15 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
 
     #region Private Helpers
 
-    private async Task WaitForPostgresAsync()
-    {
-        await WaitForTcpPortAsync("PostgreSQL", "127.0.0.1", PostgresPort);
-
-        // TCP port open is not enough — probe with a real connection to ensure PostgreSQL
-        // is ready to authenticate. On Windows/Docker Desktop the port can accept TCP
-        // while the server is still initializing, causing auth-level failures.
-        const int maxRetries = 30;
-        const int delayMs = 1000;
-
-        bool ready = await WaitForUtils.WaitForAsync(
-            async () =>
-            {
-                try
-                {
-                    await using var dataSource = NpgsqlDataSource.Create(PostgresConnectionString);
-                    await using var cmd = dataSource.CreateCommand("SELECT 1");
-                    await cmd.ExecuteScalarAsync();
-                    return true;
-                }
-                catch
-                {
-                    return false;
-                }
-            },
-            maxRetries,
-            delayMs);
-
-        if (!ready)
-        {
-            throw new TimeoutException("PostgreSQL did not become ready for connections after TCP port opened");
-        }
-
-        Console.WriteLine("PostgreSQL accepting connections");
-    }
-
     private Task WaitForServiceBusAsync()
     {
         // The container's UntilMessageIsLogged wait strategy already confirmed the emulator
         // is fully up. This TCP check is a final sanity-guard for the host-mapped port.
         int hostPort = _serviceBusEmulatorContainer!.GetMappedPublicPort(5672);
-        return WaitForTcpPortAsync("Service Bus Emulator", "127.0.0.1", hostPort);
+        return PostgreSqlContainerFixture.WaitForTcpPortAsync("Service Bus Emulator", "127.0.0.1", hostPort);
     }
 
-    private static PostgreSqlSettings? LoadPostgreSqlSettings()
+    private static PostgreSqlContainerSettings? LoadPostgreSqlSettings()
     {
         string appSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.integrationtest.json");
 
@@ -298,84 +244,8 @@ public class IntegrationTestContainersFixture : IAsyncLifetime
         string username = builder.Username
             ?? throw new InvalidOperationException("Username not found in AdminConnectionString");
 
-        return new PostgreSqlSettings(database, username, adminPassword, "platform_notifications", appRolePassword);
-    }
-
-    /// <summary>
-    /// Creates the application database role required for migrations.
-    /// </summary>
-    private async Task CreateAppRoleAsync(string roleName, string password)
-    {
-        try
-        {
-            Console.WriteLine($"Creating {roleName} database role...");
-
-            await using var dataSource = NpgsqlDataSource.Create(PostgresConnectionString);
-            await using var command = dataSource.CreateCommand($@"
-                DO $$
-                BEGIN
-                    CREATE ROLE {roleName} WITH LOGIN PASSWORD '{password}';
-                    RAISE NOTICE 'Role {roleName} created successfully';
-                EXCEPTION
-                    WHEN duplicate_object THEN
-                        RAISE NOTICE 'Role {roleName} already exists, skipping';
-                END
-                $$;");
-            await command.ExecuteNonQueryAsync();
-
-            Console.WriteLine($"Created {roleName} database role");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to create {roleName} role: {ex.Message}");
-            throw;
-        }
-    }
-
-    private static async Task WaitForTcpPortAsync(string serviceName, string host, int port)
-    {
-        const int maxRetries = 30;
-        const int delayMs = 1000;
-        const int connectTimeoutMs = 1000;
-
-        int attemptNumber = 0;
-        bool ready = await WaitForUtils.WaitForAsync(
-            async () =>
-            {
-                attemptNumber++;
-                try
-                {
-                    using var client = new TcpClient();
-                    using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(connectTimeoutMs));
-                    await client.ConnectAsync(host, port, cts.Token);
-
-                    Console.WriteLine($"{serviceName} ready after {attemptNumber} attempt(s)");
-                    return true;
-                }
-                catch (Exception ex) when (ex is SocketException or OperationCanceledException)
-                {
-                    Console.WriteLine($"Waiting for {serviceName}... attempt {attemptNumber}/{maxRetries}");
-                    return false;
-                }
-            },
-            maxRetries,
-            delayMs);
-
-        if (!ready)
-        {
-            throw new TimeoutException($"{serviceName} did not become ready after {maxRetries} attempts");
-        }
+        return new PostgreSqlContainerSettings(database, username, adminPassword, "platform_notifications", appRolePassword);
     }
 
     #endregion
 }
-
-/// <summary>
-/// PostgreSQL settings loaded from appsettings.
-/// </summary>
-/// <param name="Database">The database name.</param>
-/// <param name="Username">The admin user name.</param>
-/// <param name="Password">The admin password.</param>
-/// <param name="AppRoleName">The application role name.</param>
-/// <param name="AppRolePassword">The application role password.</param>
-internal record PostgreSqlSettings(string Database, string Username, string Password, string AppRoleName, string AppRolePassword);
