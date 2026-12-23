@@ -32,6 +32,28 @@ public static partial class StringExtensions
     }
 
     /// <summary>
+    /// Removes control characters, such as line breaks and terminal escape sequences, so the value
+    /// can be written to a log without letting it forge log entries.
+    /// </summary>
+    /// <param name="value">The value to sanitize.</param>
+    /// <returns>The value without control characters, or an empty string if the value is <c>null</c> or empty.</returns>
+    public static string SanitizeForLog(this string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        return ControlCharactersRegex().Replace(value, string.Empty);
+    }
+
+    /// <summary>
+    /// Matches control characters (Unicode category Cc), the same set as <see cref="char.IsControl(char)"/>.
+    /// </summary>
+    [GeneratedRegex(@"\p{Cc}")]
+    private static partial Regex ControlCharactersRegex();
+
+    /// <summary>
     /// Generates a compiled regular expression based on the specified URL pattern.
     /// </summary>
     /// <returns>A <see cref="Regex"/> object that represents the compiled regular expression for detecting URLs.</returns>
