@@ -32,15 +32,13 @@ public class EmailStatusCheckPublisher : WolverinePublisher, IEmailStatusCheckDi
     }
 
     /// <inheritdoc/>
-    public async Task DispatchAsync(Guid notificationId, string operationId, long? totalAttachmentSizeBytes = null)
+    public async Task DispatchAsync(Guid alternateId, long? totalAttachmentSizeBytes = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
-        ArgumentOutOfRangeException.ThrowIfEqual(notificationId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfEqual(alternateId, Guid.Empty);
 
         var checkEmailSendStatusCommand = new CheckEmailSendStatusCommand
         {
-            SendOperationId = operationId,
-            NotificationId = notificationId,
+            AlternateId = alternateId,
             LastCheckedAtUtc = _dateTime.UtcNow(),
             TotalAttachmentSizeBytes = totalAttachmentSizeBytes
         };
