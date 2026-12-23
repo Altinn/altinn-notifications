@@ -3,6 +3,8 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 
+using Npgsql;
+
 using Yuniql.AspNetCore;
 using Yuniql.PostgreSql;
 
@@ -44,8 +46,24 @@ public static class WebApplicationExtensions
                     Workspace = fullWorkspacePath,
                     ConnectionString = connectionString,
                     IsAutoCreateDatabase = false,
-                    IsDebug = settings.EnableDebug
+                    IsDebug = settings.EnableDebug,
+                    TransactionMode = GetTransactionMode(connectionString)
                 });
         }
+    }
+
+    /// <summary>
+    /// PostgreSQL only lets a new enum value be used after the transaction that added it is committed, unless the
+    /// enum type was created in the same transaction. An existing database therefore commits each version on its own,
+    /// so a value added in one version can be used in the next. A new database runs all versions in one transaction,
+    /// because some of the early versions add an enum value and use it in the same version.
+    /// </summary>
+    private static string GetTransactionMode(string connectionString)
+    {
+        using NpgsqlConnection connection = new(connectionString);
+        connection.Open();
+
+        using NpgsqlCommand command = new("SELECT to_regclass('public.__yuniql_schema_version') IS NOT NULL", connection);
+        return command.ExecuteScalar() is true ? "version" : "session";
     }
 }
