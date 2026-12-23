@@ -446,16 +446,6 @@ jobs:
           --logger "trx;LogFileName=sms-integration.trx" \
           --configuration Release \
           -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-      - name: Run SMS ASB integration tests
-        timeout-minutes: 30
-        run: |
-          dotnet test components/sms-service/test/Altinn.Notifications.Sms.IntegrationTestsASB/Altinn.Notifications.Sms.IntegrationTestsASB.csproj \
-          -v q \
-          --collect:"XPlat Code Coverage" \
-          --results-directory TestResults/sms-integration-asb/ \
-          --logger "trx;LogFileName=sms-integration-asb.trx" \
-          --configuration Release \
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

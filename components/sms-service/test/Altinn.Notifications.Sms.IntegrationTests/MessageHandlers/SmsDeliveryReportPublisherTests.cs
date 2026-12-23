@@ -4,13 +4,10 @@ using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 using Altinn.Notifications.Sms.Core.Dependencies;
 using Altinn.Notifications.Sms.Core.Status;
-using Altinn.Notifications.Sms.IntegrationTestsASB.Infrastructure;
-
+using Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
-using Xunit;
-
-namespace Altinn.Notifications.Sms.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.Sms.IntegrationTests.MessageHandlers;
 
 /// <summary>
 /// Integration tests for the SMS delivery report ASB publisher.
