@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Altinn.Notifications.Email.Core.Models;
 
 /// <summary>
@@ -9,15 +11,21 @@ namespace Altinn.Notifications.Email.Core.Models;
 public class CheckEmailSendStatusCommand
 {
     /// <summary>
-    /// Gets the notification identifier that this email belongs to.
+    /// Gets the email notification alternate ID, which is also used as the ACS operation identifier for new sends.
     /// </summary>
-    public required Guid NotificationId { get; init; }
+    public Guid AlternateId { get; init; }
 
     /// <summary>
-    /// Gets the ACS send operation identifier returned when the email was submitted.
-    /// Used to query ACS for the current delivery status.
+    /// Gets the notification ID carried by status checks queued before alternate IDs became ACS operation IDs.
     /// </summary>
-    public required string SendOperationId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? NotificationId { get; init; }
+
+    /// <summary>
+    /// Gets the ACS operation ID carried by legacy status checks.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SendOperationId { get; init; }
 
     /// <summary>
     /// Gets the UTC timestamp of the most recent status poll against ACS.
@@ -27,7 +35,7 @@ public class CheckEmailSendStatusCommand
 
     /// <summary>
     /// Total raw attachment size in bytes. Carried through the polling loop
-    /// so it can be reported back once a terminal status is reached. Null for standard emails.
+    /// so it can be reported back once a terminal status is reached. Null for standard emails or when unknown.
     /// </summary>
     public long? TotalAttachmentSizeBytes { get; init; }
 }

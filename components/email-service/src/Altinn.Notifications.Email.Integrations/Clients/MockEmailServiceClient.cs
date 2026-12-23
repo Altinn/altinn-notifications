@@ -32,11 +32,10 @@ public class MockEmailServiceClient : IEmailServiceClient
     }
 
     /// <inheritdoc/>
-    public async Task<Result<string, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
+    public async Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
     {
         using Activity? activity = Activity.Current?.Source.StartActivity("MockSendEmail");
-        string operationId = email.NotificationId.ToString();
-        Result<string, EmailClientErrorResponse> result = operationId;
+        Result<Guid, EmailClientErrorResponse> result = email.NotificationId;
         await Task.Delay(AcsSendExecutionTimeMs, cancellationToken);
         return result;
     }
@@ -45,12 +44,11 @@ public class MockEmailServiceClient : IEmailServiceClient
     public async Task<Result<ComposedEmailSendResult, EmailClientErrorResponse>> SendComposedEmail(ComposedEmail email, CancellationToken cancellationToken = default)
     {
         using Activity? activity = Activity.Current?.Source.StartActivity("MockSendComposedEmail");
-        string operationId = Guid.NewGuid().ToString() + "_" + email.NotificationId.ToString();
         await Task.Delay(AcsSendExecutionTimeMs, cancellationToken);
 
         return new ComposedEmailSendResult
         {
-            OperationId = operationId,
+            AlternateId = email.NotificationId,
             TotalAttachmentSizeBytes = 0
         };
     }
@@ -104,7 +102,7 @@ public class DeliveryReportPublisher : Shared.Publishers.WolverinePublisher
                 Sender = "noreply@altinn.cloud",
                 Recipient = "nullstilt@altinn.xyz",
                 InternetMessageId = $"InternetMessageId-{operationId}",
-                MessageId = Guid.Parse(operationId),
+                MessageId = operationId,
                 Status = "Delivered",
                 DeliveryStatusDetails = new DeliveryStatusDetails
                 {
@@ -226,7 +224,7 @@ public class EmailDeliveryData
     /// Gets or sets the unique identifier for the message.
     /// </summary>
     [JsonPropertyName("messageId")]
-    public Guid MessageId { get; set; }
+    public string MessageId { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the delivery status of the email.

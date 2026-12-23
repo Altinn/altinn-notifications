@@ -28,11 +28,9 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
 
-        // Arrange - Create notification and set status to Succeeded with an operationId
-        // (simulates the email service having successfully sent via ACS)
+        // Arrange - A new report can arrive before an operation ID has been stored.
         var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
-        string operationId = Guid.NewGuid().ToString();
-        await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
+        string operationId = notification.Id.ToString();
 
         // Act - Send a raw EventGrid delivery report to the queue (simulates ACS + Event Grid)
         string queueName = factory.WolverineSettings!.EmailDeliveryReportQueueName;
@@ -63,6 +61,52 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         Assert.Equal(operationId, actualOperationId);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EmailDeliveryReport_LegacyOperationId_UpdatesNotificationAndPersistsReport(bool guidOperationId)
+    {
+        _fixture.ResetInstalledMocks();
+        var factory = _fixture.WebHost;
+        var (order, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
+        string operationId = guidOperationId ? Guid.NewGuid().ToString() : $"legacy-{Guid.NewGuid()}";
+        await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
+
+        string queueName = factory.WolverineSettings!.EmailDeliveryReportQueueName;
+        await _fixture.DrainQueueAsync(queueName);
+        await SendDeliveryReportAsync(queueName, operationId, "Delivered");
+
+        bool updated = await WaitForUtils.WaitForAsync(
+            async () => await PostgreUtil.RunSqlReturnOutput<string>(
+                _fixture.PostgresConnectionString,
+                "SELECT result::text FROM notifications.emailnotifications WHERE alternateid = $1",
+                new NpgsqlParameter { Value = notification.Id }) == "Delivered",
+            maxAttempts: 20,
+            delayMs: 500,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(updated, "The legacy report should update the notification by operation ID.");
+
+        const string query = """
+            SELECT result::text, operationid, deliveryreport ->> 'messageId', deliveryreport ->> 'status',
+                   (SELECT count(*) FROM notifications.notificationlog WHERE notificationid = $1),
+                   (SELECT count(*) FROM notifications.statusfeed s
+                    JOIN notifications.orders o ON o._id = s.orderid WHERE o.alternateid = $2)
+            FROM notifications.emailnotifications WHERE alternateid = $1
+            """;
+        await using var dataSource = NpgsqlDataSource.Create(_fixture.PostgresConnectionString);
+        await using var command = dataSource.CreateCommand(query);
+        command.Parameters.AddWithValue(notification.Id);
+        command.Parameters.AddWithValue(order.Id);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Delivered", reader.GetString(0));
+        Assert.Equal(operationId, reader.GetString(1));
+        Assert.Equal(operationId, reader.GetString(2));
+        Assert.Equal("Delivered", reader.GetString(3));
+        Assert.Equal(1L, reader.GetInt64(4));
+        Assert.Equal(1L, reader.GetInt64(5));
+    }
+
     [Fact]
     public async Task EmailDeliveryReport_WhenNotificationNotFound_RetriesAndSavesDeadDeliveryReport()
     {
@@ -73,10 +117,10 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         var policy = factory.WolverineSettings!.EmailDeliveryReportQueuePolicy;
         int expectedAttempts = 1 + policy.CooldownDelaysMs.Length + policy.ScheduleDelaysMs.Length;
 
-        // ACS report arrives before the email service has persisted the operationId
+        // The report contains an alternateId that does not match any notification.
         string queueName = factory.WolverineSettings!.EmailDeliveryReportQueueName;
 
-        // Act - Send delivery report with an operationId that doesn't match any notification
+        // Act - Send delivery report with an unknown alternateId
         await _fixture.DrainQueueAsync(queueName);
         await SendDeliveryReportAsync(queueName, unmatchedOperationId, "Delivered");
 
@@ -123,12 +167,10 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
 
-        // Arrange - Create notification with a future expiry first, set operationId,
-        // then expire it. The v2 SQL function blocks updates on expired notifications,
-        // so we must set the operationId before expiring — simulating the real scenario
-        // where ACS sent the email (setting operationId) before the TTL elapsed.
-        string operationId = Guid.NewGuid().ToString();
+        // Arrange - Create notification and set its alternateId as the ACS operation ID
+        // before expiring it. The SQL function blocks updates on expired notifications.
         var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
+        string operationId = notification.Id.ToString();
         await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
 
         // Now expire the notification by backdating its expiry time
@@ -218,10 +260,10 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         _fixture.ResetInstalledMocks();
         var factory = _fixture.WebHost;
 
-        // Arrange — create a notification and set it to Succeeded with a known operationId
-        // so the handler can resolve it by operationId (simulates ACS round-trip)
+        // Arrange — use the notification alternateId as the ACS operation ID so the handler
+        // resolves the report by alternateId, as it does in production.
         var (_, notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification(factory);
-        string operationId = Guid.NewGuid().ToString();
+        string operationId = notification.Id.ToString();
         await PostgreUtil.UpdateEmailSendStatus(factory, notification.Id, EmailNotificationResultType.Succeeded, operationId);
 
         string queueName = factory.WolverineSettings!.EmailDeliveryReportQueueName;

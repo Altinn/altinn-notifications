@@ -7,6 +7,8 @@ using Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
+using Azure.Messaging.ServiceBus;
+
 using Moq;
 
 using Xunit;
@@ -32,8 +34,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
 
     private static CheckEmailSendStatusCommand ValidCommand() => new()
     {
-        NotificationId = Guid.NewGuid(),
-        SendOperationId = Guid.NewGuid().ToString(),
+        AlternateId = Guid.NewGuid(),
         LastCheckedAtUtc = DateTime.UtcNow
     };
 
@@ -50,7 +51,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
 
         var webHost = _fixture.WebHost;
         emailClientMock
-            .Setup(c => c.GetOperationUpdate(command.SendOperationId))
+            .Setup(c => c.GetOperationUpdate(command.AlternateId.ToString()))
             .ReturnsAsync(terminalResult);
         await _fixture.DrainQueueAsync(EmailStatusCheckQueueName);
         await _fixture.DrainQueueAsync(EmailSendResultQueueName);
@@ -68,9 +69,53 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
 
         var statusCommand = JsonSerializer.Deserialize<EmailSendResultCommand>(receivedMessage.Body.ToString());
         Assert.NotNull(statusCommand);
-        Assert.Equal(command.NotificationId, statusCommand.NotificationId);
-        Assert.Equal(command.SendOperationId, statusCommand.OperationId);
+        Assert.Equal(command.AlternateId, statusCommand.NotificationId);
+        Assert.Equal(command.AlternateId.ToString(), statusCommand.OperationId);
         Assert.Equal(terminalResult.ToString(), statusCommand.SendResult);
+    }
+
+    [Theory]
+    [InlineData("legacy-operation-id")]
+    [InlineData("a9a54c39-13f1-46c8-ae1c-cd01f695aacc")]
+    public async Task CheckEmailSendStatus_LegacyQueuedMessage_PollsAndReschedulesWithOriginalIdentifiers(string operationId)
+    {
+        Guid notificationId = Guid.NewGuid();
+        var emailClient = await UseEmailClientMockAsync();
+        emailClient.SetupSequence(c => c.GetOperationUpdate(operationId))
+            .ReturnsAsync(EmailSendResult.Sending)
+            .ReturnsAsync(EmailSendResult.Succeeded);
+        await _fixture.DrainQueueAsync(EmailStatusCheckQueueName);
+        await _fixture.DrainQueueAsync(EmailSendResultQueueName);
+
+        // Copy transport metadata from a Wolverine message, but use the pre-deployment JSON body.
+        await _fixture.WebHost.SendToQueueAsync(EmailSendResultQueueName, ValidCommand());
+        var template = await ServiceBusTestUtils.WaitForMessageAsync(
+            _fixture.ServiceBusConnectionString, EmailSendResultQueueName, TimeSpan.FromSeconds(15));
+        Assert.NotNull(template);
+        var legacyMessage = new ServiceBusMessage(template)
+        {
+            Body = BinaryData.FromString(JsonSerializer.Serialize(new
+            {
+                NotificationId = notificationId,
+                SendOperationId = operationId,
+                LastCheckedAtUtc = DateTime.UtcNow,
+                TotalAttachmentSizeBytes = 12345L
+            }))
+        };
+        await using var serviceBus = new ServiceBusClient(_fixture.ServiceBusConnectionString);
+        await using var sender = serviceBus.CreateSender(EmailStatusCheckQueueName);
+        await sender.SendMessageAsync(legacyMessage, TestContext.Current.CancellationToken);
+
+        var resultMessage = await ServiceBusTestUtils.WaitForMessageAsync(
+            _fixture.ServiceBusConnectionString, EmailSendResultQueueName, TimeSpan.FromSeconds(30));
+        Assert.NotNull(resultMessage);
+        var result = JsonSerializer.Deserialize<EmailSendResultCommand>(resultMessage.Body.ToString());
+        Assert.NotNull(result);
+        Assert.Equal(notificationId, result.NotificationId);
+        Assert.Equal(operationId, result.OperationId);
+        Assert.Equal(EmailSendResult.Succeeded.ToString(), result.SendResult);
+        Assert.Equal(12345L, result.TotalAttachmentSizeBytes);
+        emailClient.Verify(c => c.GetOperationUpdate(operationId), Times.Exactly(2));
     }
 
     [Fact]
@@ -82,7 +127,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
         var command = ValidCommand();
 
         emailClientMock
-            .Setup(c => c.GetOperationUpdate(command.SendOperationId))
+            .Setup(c => c.GetOperationUpdate(command.AlternateId.ToString()))
             .Callback(() =>
             {
                 Interlocked.Increment(ref attemptCount);
@@ -124,7 +169,7 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
         var webHost = _fixture.WebHost;
         await _fixture.DrainQueueAsync(EmailStatusCheckQueueName);
 
-        // Act - NotificationId = Guid.Empty triggers ArgumentException in the handler guard clause
+        // A legacy command with an empty notification ID must not be polled.
         await webHost.SendToQueueAsync(EmailStatusCheckQueueName, new CheckEmailSendStatusCommand
         {
             NotificationId = Guid.Empty,
@@ -141,17 +186,16 @@ public class CheckEmailSendStatusHandlerTests(IntegrationTestEmailContainersFixt
     }
 
     [Fact]
-    public async Task CheckEmailSendStatus_WhenSendOperationIdIsEmpty_GoesToDeadLetterQueueWithoutRetry()
+    public async Task CheckEmailSendStatus_WhenAlternateIdIsEmpty_GoesToDeadLetterQueueWithoutRetry()
     {
         var webHost = _fixture.WebHost;
         await _fixture.DrainQueueAsync(EmailStatusCheckQueueName);
 
-        // Act - SendOperationId = string.Empty triggers ArgumentException in the handler guard clause.
+        // Act - AlternateId = Guid.Empty triggers ArgumentException in the handler guard clause.
         // ArgumentException is not in the CheckEmailSendStatusHandlerPolicy chain → DLQ immediately.
         await webHost.SendToQueueAsync(EmailStatusCheckQueueName, new CheckEmailSendStatusCommand
         {
-            NotificationId = Guid.NewGuid(),
-            SendOperationId = string.Empty,
+            AlternateId = Guid.Empty,
             LastCheckedAtUtc = DateTime.UtcNow
         });
 

@@ -8,11 +8,9 @@ public interface IEmailStatusCheckDispatcher
     /// <summary>
     /// Triggers a status-check operation for a specific ACS email send request.
     /// </summary>
-    /// <param name="notificationId">The unique identifier of the notification.</param>
-    /// <param name="operationId">The operation identifier returned by ACS upon successful submission.</param>
-    /// <param name="totalAttachmentSizeBytes">Total raw attachment size in bytes; 0 for standard emails.</param>
+    /// <param name="alternateId">The notification alternate ID used as the ACS operation ID.</param>
+    /// <param name="totalAttachmentSizeBytes">Total raw attachment size in bytes, or null for standard emails or when unknown.</param>
     /// <returns>A <see cref="Task"/> representing the asynchronous dispatch process.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="operationId"/> is null, empty, or whitespace.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="notificationId"/> is <see cref="Guid.Empty"/>.</exception>
-    Task DispatchAsync(Guid notificationId, string operationId, long? totalAttachmentSizeBytes = null);
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="alternateId"/> is <see cref="Guid.Empty"/>.</exception>
+    Task DispatchAsync(Guid alternateId, long? totalAttachmentSizeBytes = null);
 }
