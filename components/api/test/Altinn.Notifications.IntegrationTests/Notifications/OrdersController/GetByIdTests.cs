@@ -13,17 +13,18 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.OrdersController;
 
-public sealed class GetByIdTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>, IAsyncLifetime
+[Collection(nameof(IntegrationTestContainersCollection))]
+public sealed class GetByIdTests : IAsyncLifetime
 {
     private const string _basePath = "/notifications/api/v1/orders";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly string _sendersRef = $"ref-{Guid.NewGuid()}";
 
-    public GetByIdTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public GetByIdTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]

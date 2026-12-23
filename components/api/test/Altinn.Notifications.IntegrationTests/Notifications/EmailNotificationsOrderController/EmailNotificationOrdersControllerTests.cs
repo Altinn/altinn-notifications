@@ -24,11 +24,12 @@ using ValidationResult = FluentValidation.Results.ValidationResult;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.EmailNotificationsOrderController;
 
-public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class EmailNotificationOrdersControllerTests
 {
     private const string _basePath = "/notifications/api/v1/orders/email";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly JsonSerializerOptions _options;
 
@@ -36,9 +37,9 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
     private readonly Guid _orderId;
     private readonly NotificationOrderRequestResponse _successRequestResponse;
 
-    public EmailNotificationOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public EmailNotificationOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         _options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,

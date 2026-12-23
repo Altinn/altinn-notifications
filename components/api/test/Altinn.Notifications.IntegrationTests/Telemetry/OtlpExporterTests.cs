@@ -6,13 +6,14 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Telemetry;
 
-public class OtlpExporterTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class OtlpExporterTests
 {
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public OtlpExporterTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public OtlpExporterTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]
