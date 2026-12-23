@@ -127,9 +127,9 @@ public class SendComposedEmailCommandHandlerTests(IntegrationTestEmailContainers
 
         // Assert
         Assert.NotNull(capturedEmail);
-        Assert.Single(capturedEmail.Attachments);
-        Assert.Equal(attachment.SasUrl, capturedEmail.Attachments[0].SasUrl);
-        Assert.Equal(attachment.Filename, capturedEmail.Attachments[0].Filename);
-        Assert.Equal(attachment.MimeType, capturedEmail.Attachments[0].MimeType);
+        var capturedAttachment = Assert.Single(capturedEmail.Attachments);
+        Assert.Equal(attachment.SasUrl, capturedAttachment.SasUrl);
+        Assert.Equal(attachment.Filename, capturedAttachment.Filename);
+        Assert.Equal(attachment.MimeType, capturedAttachment.MimeType);
     }
 }
