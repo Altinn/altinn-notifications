@@ -1,10 +1,10 @@
 using Altinn.Notifications.Email.Core.Sending;
-using Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
+using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
 
 using Xunit;
 
-namespace Altinn.Notifications.Email.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.Email.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class SendComposedEmailCommandHandlerTests(IntegrationTestEmailContainersFixture fixture)
@@ -127,9 +127,9 @@ public class SendComposedEmailCommandHandlerTests(IntegrationTestEmailContainers
 
         // Assert
         Assert.NotNull(capturedEmail);
-        Assert.Single(capturedEmail.Attachments);
-        Assert.Equal(attachment.SasUrl, capturedEmail.Attachments[0].SasUrl);
-        Assert.Equal(attachment.Filename, capturedEmail.Attachments[0].Filename);
-        Assert.Equal(attachment.MimeType, capturedEmail.Attachments[0].MimeType);
+        var capturedAttachment = Assert.Single(capturedEmail.Attachments);
+        Assert.Equal(attachment.SasUrl, capturedAttachment.SasUrl);
+        Assert.Equal(attachment.Filename, capturedAttachment.Filename);
+        Assert.Equal(attachment.MimeType, capturedAttachment.MimeType);
     }
 }
