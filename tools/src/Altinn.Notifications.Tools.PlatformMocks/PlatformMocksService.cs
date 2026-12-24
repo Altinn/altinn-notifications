@@ -82,7 +82,7 @@ internal sealed class PlatformMocksService(IOptions<PlatformMocksSettings> optio
 
         var server = WireMockServer.Start(new WireMockServerSettings
         {
-            Urls = [$"http://localhost:{serverSettings.Port}"],
+            Urls = [$"{(serverSettings.Https ? "https" : "http")}://localhost:{serverSettings.Port}"],
             StartAdminInterface = false,
             MaxRequestLogCount = 100,
         });

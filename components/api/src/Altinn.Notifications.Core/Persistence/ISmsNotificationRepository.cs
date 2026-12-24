@@ -1,8 +1,6 @@
 ﻿using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models;
-using Altinn.Notifications.Core.Models.Notification;
-using Altinn.Notifications.Core.Models.Recipients;
 
 namespace Altinn.Notifications.Core.Persistence;
 
@@ -11,14 +9,6 @@ namespace Altinn.Notifications.Core.Persistence;
 /// </summary>
 public interface ISmsNotificationRepository : INotificationRepository
 {
-    /// <summary>
-    /// Adds a new SMS notification to the database.
-    /// </summary>
-    /// <param name="notification">The SMS notification to be added.</param>
-    /// <param name="expiry">The expiration date and time of the notification.</param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    Task AddNotification(SmsNotification notification, DateTime expiry);
-
     /// <summary>
     /// Retrieves the next pending SMS notification that is eligible under the specified sending time policy.
     /// </summary>
@@ -41,11 +31,31 @@ public interface ISmsNotificationRepository : INotificationRepository
     Task<Sms?> GetNewNotification(UnitOfWork unitOfWork, CancellationToken cancellationToken, SendingTimePolicy sendingTimePolicy = SendingTimePolicy.Daytime);
 
     /// <summary>
-    /// Retrieves all processed SMS recipients for a specified order.
+    /// Claims an SMS notification in the retrying state that is due for a retry.
     /// </summary>
-    /// <param name="orderId">The unique identifier of the order.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains a list of SMS recipients.</returns>
-    Task<List<SmsRecipient>> GetRecipients(Guid orderId);
+    /// <param name="unitOfWork">The unit of work to claim in.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="sendingTimePolicy">The sending time policy of the notifications to claim.</param>
+    /// <returns>The claimed SMS, or null if none is due.</returns>
+    Task<Sms?> GetNewRetryNotification(UnitOfWork unitOfWork, CancellationToken cancellationToken, SendingTimePolicy sendingTimePolicy = SendingTimePolicy.Daytime);
+
+    /// <summary>
+    /// Gets the send condition endpoint of the order the notification belongs to.
+    /// </summary>
+    /// <param name="unitOfWork">The unit of work to query in.</param>
+    /// <param name="notificationId">The notification alternate id.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The condition endpoint, or null if the order has none.</returns>
+    Task<Uri?> GetConditionEndpointAsync(UnitOfWork unitOfWork, Guid notificationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sets the notification to the retrying state and increments its retry count.
+    /// </summary>
+    /// <param name="unitOfWork">The unit of work to update in.</param>
+    /// <param name="notificationId">The notification alternate id.</param>
+    /// <param name="retryReason">The reason for the retry.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    Task SetRetryStatusAsync(UnitOfWork unitOfWork, Guid notificationId, string retryReason, CancellationToken cancellationToken);
 
     /// <summary>
     /// Updates the send status of an SMS notification within <paramref name="unitOfWork"/> and optionally persists

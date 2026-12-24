@@ -28,11 +28,13 @@ import { getFromSecretSource } from "../secret-reader.js";
 import * as setupToken from "../setup.js";
 import { getEmailRecipient } from "../shared/functions.js";
 import * as ordersApi from "../api/notifications/orders.js";
+import * as futureOrdersApi from "../api/notifications/v2.js";
 import { scopes, ninRecipient } from "../shared/variables.js";
 import * as notificationsApi from "../api/notifications/notifications.js";
 import {
     post_mail_order,
     get_mail_notifications,
+    get_email_shipment,
     setEmptyThresholds,
 } from "./threshold-labels.js";
 import {
@@ -41,7 +43,7 @@ import {
     getNotificationOrderWithStatus,
 } from "../api/notifications/get-notification-orders.js";
 
-const labels = [post_mail_order, get_mail_notifications];
+const labels = [post_mail_order, get_mail_notifications, get_email_shipment];
 
 const emailOrderRequestJson = JSON.parse(
     open("../data/orders/01-email-request.json")
@@ -202,15 +204,21 @@ function postEmailNotificationOrderWithNegativeConditionCheck(data) {
 
     const order = JSON.parse(response.body);
 
-    response = ordersApi.getWithStatus(order.orderId, data.token);
+    response = futureOrdersApi.getShipment(
+        order.orderId,
+        data.token,
+        get_email_shipment
+    );
     check(response, {
-        "GET notification order with condition check status after one minute. Status is 200 OK":
+        "GET shipment with delivery status after one minute. Status is 200 OK":
             (r) => r.status === 200,
     });
 
     check(JSON.parse(response.body), {
-        "GET notification order with condition check status. Status is condition not met":
-            (order) => order.processingStatus.status == "SendConditionNotMet",
+        "GET shipment with delivery status. Order is completed and the email notification's condition was not met at send time":
+            (order) => {
+                return order.status == "Order_Completed" && order.recipients[0].status == "Email_SendConditionNotMet";
+            },
     });
 }
 

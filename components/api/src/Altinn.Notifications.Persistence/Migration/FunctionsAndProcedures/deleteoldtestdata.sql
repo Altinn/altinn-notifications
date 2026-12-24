@@ -16,7 +16,7 @@ BEGIN
     AND (
         notificationorder -> 'Recipients' -> 0 -> 'AddressInfo' -> 0 ->> 'MobileNumber' IN ('+4799999999', '+4792395437')
         OR notificationorder -> 'Recipients' -> 0 -> 'AddressInfo' -> 0 ->> 'EmailAddress' = 'wvjckqug@sharklasers.com'
-        OR notificationorder -> 'Recipients' -> 0 ->> 'OrganizationNumber' IN ('910026623', '910058789', '810889802')
+        OR notificationorder -> 'Recipients' -> 0 ->> 'OrganizationNumber' IN ('910026623', '910058789', '810889802', '313455327')
     );
     
     GET DIAGNOSTICS deleted_count = ROW_COUNT;
@@ -27,7 +27,7 @@ BEGIN
     WHERE creatorname = 'ttd' 
     AND created < NOW() - INTERVAL '90 days'
     AND (
-        orderchain -> 'Recipient' -> 'RecipientOrganization' ->> 'OrgNumber' IN ('910058789', '910026623', '810889802')
+        orderchain -> 'Recipient' -> 'RecipientOrganization' ->> 'OrgNumber' IN ('910058789', '910026623', '810889802', '313455327')
         OR orderchain -> 'Recipient' -> 'RecipientSms' ->> 'PhoneNumber' IN ('+4799999999', '+4792395437')
         OR orderchain -> 'Recipient' -> 'RecipientEmail' ->> 'EmailAddress' = 'wvjckqug@sharklasers.com'
     );

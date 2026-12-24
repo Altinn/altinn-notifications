@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS notifications.notifications_emailnotifications_expirytime_filtered_notcompose;

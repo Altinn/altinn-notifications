@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 
 using Altinn.Notifications.Sms.Core.Sending;
+using Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Sms.Models.InstantMessage;
 
 using Microsoft.AspNetCore.Mvc;
@@ -12,15 +13,11 @@ using Moq;
 
 namespace Altinn.Notifications.Sms.IntegrationTests.InstantMessageController;
 
-public class InstantMessageControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Controllers.InstantMessageController>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class InstantMessageControllerTests(IntegrationTestSmsAsbContainersFixture fixture)
 {
-    private readonly IntegrationTestWebApplicationFactory<Controllers.InstantMessageController> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
     private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
-
-    public InstantMessageControllerTests(IntegrationTestWebApplicationFactory<Controllers.InstantMessageController> factory)
-    {
-        _factory = factory;
-    }
 
     [Fact]
     public void InstantMessageController_HasApiExplorerSettingsWithIgnoreApiTrue()

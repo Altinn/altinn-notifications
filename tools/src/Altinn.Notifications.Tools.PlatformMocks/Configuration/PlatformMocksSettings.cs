@@ -17,7 +17,10 @@ public class PlatformMocksSettings
 
     public AuthorizationMockSettings Authorization { get; set; } = new() { Port = 5151 };
 
-    public MockServerSettings Conditions { get; set; } = new() { Port = 5199 };
+    /// <summary>
+    /// Served over https, so orders can use <c>https://conditions.dev.localhost:5199/condition/...</c> as their condition URL.
+    /// </summary>
+    public MockServerSettings Conditions { get; set; } = new() { Port = 5199, Https = true };
 
     public MockServerSettings Maskinporten { get; set; } = new() { Port = 5197 };
 
@@ -38,6 +41,13 @@ public class MockServerSettings
     /// The localhost port the server listens on.
     /// </summary>
     public int Port { get; set; }
+
+    /// <summary>
+    /// Whether the server listens on <c>https://localhost:{Port}</c> instead of <c>http</c>. It uses the ASP.NET Core development
+    /// certificate, which covers <c>localhost</c> and <c>*.dev.localhost</c>, so the certificate has to exist
+    /// (<c>dotnet dev-certs https --trust</c>).
+    /// </summary>
+    public bool Https { get; set; }
 }
 
 /// <summary>

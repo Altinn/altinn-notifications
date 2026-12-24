@@ -44,10 +44,11 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
     public async Task GetStatusFeed_WithTestCreatorName_ReturnsExpectedResult()
     {
         // Arrange
-        var fakeOrderId = 123;
         var shipmentId = Guid.NewGuid();
-        await InsertTestDataRowForStatusFeed(fakeOrderId, "2025-5-21", shipmentId);
-        _fakeOrderIdsToDelete.Add(fakeOrderId);
+        var orderId = Random.Shared.Next(1000000, int.MaxValue);
+
+        await InsertTestDataRowForStatusFeed(orderId, "2025-5-21", shipmentId);
+        _fakeOrderIdsToDelete.Add(orderId);
 
         StatusFeedRepository statusFeedRepository = (StatusFeedRepository)ServiceUtil
             .GetServices([typeof(IStatusFeedRepository)])
@@ -59,6 +60,7 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
 
         // Assert
         var item = Assert.Single(filteredByShipmentId);
+
         Assert.True(item.SequenceNumber > 0);
         Assert.Equal(ProcessingLifecycle.Order_Completed, item.OrderStatus.Status);
     }
@@ -86,9 +88,9 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
             .GetServices([typeof(IStatusFeedRepository)])
             .First(i => i.GetType() == typeof(StatusFeedRepository));
 
-        int oldOrderId = 1001;
+        int oldOrderId = Random.Shared.Next(1000000, int.MaxValue);
         Guid oldShipmentId = Guid.NewGuid();
-        int recentOrderId = 1002;
+        int recentOrderId = Random.Shared.Next(1000000, int.MaxValue);
         Guid recentShipmentId = Guid.NewGuid();
 
         string oldDate = DateTime.UtcNow.AddDays(-91).ToString("yyyy-MM-dd");
@@ -252,7 +254,9 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
         var oldDate = DateTime.UtcNow.AddDays(-91).ToString("yyyy-MM-dd");
 
         var shipmentIds = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToList();
-        var fakeOrderIds = new List<int> { 2001, 2002, 2003 };
+        var fakeOrderIds = Enumerable.Range(0, 3)
+            .Select(_ => Random.Shared.Next(1000000, int.MaxValue))
+            .ToList();
 
         for (int i = 0; i < 3; i++)
         {
@@ -285,14 +289,14 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
     public async Task GetStatusFeed_NullJsonOrderStatus_ThrowsInvalidOperationException()
     {
         // Arrange
-        int fakeOrderId = 9999;
-        _fakeOrderIdsToDelete.Add(fakeOrderId);
+        int orderId = Random.Shared.Next(1000000, int.MaxValue);
 
         // Insert a row with JSON 'null' as orderstatus — valid JSONB but deserializes to null
         var sqlInsert = $@"INSERT INTO notifications.statusfeed(
                           orderid, creatorname, created, orderstatus)
-                          VALUES({fakeOrderId}, '{_creatorName}', '2025-01-01', 'null'::jsonb)";
+                          VALUES({orderId}, '{_creatorName}', '2025-01-01', 'null'::jsonb)";
         await PostgreUtil.RunSql(sqlInsert);
+        _fakeOrderIdsToDelete.Add(orderId);
 
         StatusFeedRepository sut = (StatusFeedRepository)ServiceUtil
             .GetServices([typeof(IStatusFeedRepository)])
@@ -326,12 +330,15 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
 
         var oldDate = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
 
-        await InsertTestDataRowForStatusFeed(4001, oldDate, shipmentId1);
-        _fakeOrderIdsToDelete.Add(4001);
-        await InsertTestDataRowForStatusFeed(4002, oldDate, shipmentId2);
-        _fakeOrderIdsToDelete.Add(4002);
-        await InsertTestDataRowForStatusFeed(4003, oldDate, shipmentId3);
-        _fakeOrderIdsToDelete.Add(4003);
+        int orderId1 = Random.Shared.Next(1000000, int.MaxValue);
+        int orderId2 = Random.Shared.Next(1000000, int.MaxValue);
+        int orderId3 = Random.Shared.Next(1000000, int.MaxValue);
+        await InsertTestDataRowForStatusFeed(orderId1, oldDate, shipmentId1);
+        _fakeOrderIdsToDelete.Add(orderId1);
+        await InsertTestDataRowForStatusFeed(orderId2, oldDate, shipmentId2);
+        _fakeOrderIdsToDelete.Add(orderId2);
+        await InsertTestDataRowForStatusFeed(orderId3, oldDate, shipmentId3);
+        _fakeOrderIdsToDelete.Add(orderId3);
 
         StatusFeedRepository sut = (StatusFeedRepository)ServiceUtil
             .GetServices([typeof(IStatusFeedRepository)])
@@ -356,7 +363,9 @@ public sealed class StatusFeedRepositoryTests : IAsyncLifetime
     {
         // Arrange — insert 4 rows so we can page through them two at a time
         var shipmentIds = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToList();
-        var fakeOrderIds = new List<int> { 4004, 4005, 4006, 4007 };
+        var fakeOrderIds = Enumerable.Range(0, 4)
+            .Select(_ => Random.Shared.Next(1000000, int.MaxValue))
+            .ToList();
         var oldDate = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
 
         foreach (var (orderId, shipmentId) in fakeOrderIds.Zip(shipmentIds))

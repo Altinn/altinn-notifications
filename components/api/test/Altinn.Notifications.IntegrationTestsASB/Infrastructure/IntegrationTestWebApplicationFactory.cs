@@ -72,7 +72,6 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
         [
             WolverineSettings.SendSmsQueueName,
             WolverineSettings.EmailSendQueueName,
-            WolverineSettings.PastDueOrdersQueueName,
             WolverineSettings.SmsSendResultQueueName,
             WolverineSettings.EmailSendResultQueueName,
             WolverineSettings.ComposedEmailSendQueueName,
@@ -94,7 +93,7 @@ public class IntegrationTestWebApplicationFactory(IntegrationTestContainersFixtu
             await using var cmd = dataSource.CreateCommand(
                 "TRUNCATE notifications.orderschain, notifications.orders, " +
                 "notifications.statusfeed, notifications.resourcelimitlog, " +
-                "notifications.deaddeliveryreports CASCADE;");
+                "notifications.deaddeliveryreports, notifications.notificationlog CASCADE;");
             await cmd.ExecuteNonQueryAsync();
         }
         catch (Exception ex)

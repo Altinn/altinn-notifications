@@ -10,4 +10,6 @@ public record DeadDeliveryReportRow(
     DeliveryReportChannel Channel,
     string? Reason,
     int AttemptCount,
-    bool Resolved);
+    bool Resolved,
+    DateTime? FirstSeen = null,
+    DateTime? LastAttempt = null);

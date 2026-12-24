@@ -52,12 +52,14 @@ These identifiers are exceptions, set in `appsettings.json`:
 
 | URL | Answer | The API |
 | :--- | :--- | :--- |
-| `http://local.altinn.cloud:5199/condition/true` | `{"sendNotification":true}` | Sends |
-| `http://local.altinn.cloud:5199/condition/false` | `{"sendNotification":false}` | Marks the email or SMS as not sent |
-| `http://local.altinn.cloud:5199/condition/corrupt` | 200 with a body that is not JSON | Checks again once after `NotificationConfig:SendConditionRetryDelaySeconds` (60 s), then sends anyway |
-| `http://local.altinn.cloud:5199/condition/error` | 500 | Checks again once after `NotificationConfig:SendConditionRetryDelaySeconds` (60 s), then sends anyway |
+| `https://conditions.dev.localhost:5199/condition/true` | `{"sendNotification":true}` | Sends |
+| `https://conditions.dev.localhost:5199/condition/false` | `{"sendNotification":false}` | Marks the email or SMS as not sent |
+| `https://conditions.dev.localhost:5199/condition/corrupt` | 200 with a body that is not JSON | Checks again once after `NotificationConfig:SendConditionRetryDelaySeconds` (60 s), then sends anyway |
+| `https://conditions.dev.localhost:5199/condition/error` | 500 | Checks again once after `NotificationConfig:SendConditionRetryDelaySeconds` (60 s), then sends anyway |
 
-The API only accepts condition URLs with a top-level domain, so use `local.altinn.cloud`, which resolves to 127.0.0.1, not `localhost`.
+The API only accepts condition URLs with a top-level domain, so use `conditions.dev.localhost`, not `localhost`. .NET resolves it to loopback by itself ([RFC 6761](https://www.rfc-editor.org/rfc/rfc6761)), so it needs no hosts file entry.
+
+The condition mock listens on `https://localhost:5199` with the ASP.NET Core development certificate, which covers `localhost` and `*.dev.localhost`. Create and trust it once with `dotnet dev-certs https --trust`. Set `PlatformMocksSettings:Conditions:Https` to `false` to serve it on `http` instead.
 
 The API calls condition endpoints with a Maskinporten token, which it gets from the Maskinporten mock. The condition mock does not check the token.
 
@@ -117,6 +119,7 @@ dotnet run --project components/api/src/Altinn.Notifications
 | `PlatformMocksSettings:FallbackUrl` | empty | Where unmatched requests go, as `{FallbackUrl}{system}/{path}`. Empty means a 404. |
 | `PlatformMocksSettings:<System>:Enabled` | `true` | Starts the `Profile`, `Register`, `Authorization`, `Conditions`, `Maskinporten` or `Dialogporten` server |
 | `PlatformMocksSettings:<System>:Port` | `5131`, `5121`, `5151`, `5199`, `5197`, `5171` | Port the server listens on, on localhost only |
+| `PlatformMocksSettings:<System>:Https` | `true` for `Conditions`, otherwise `false` | Listens on `https` with the ASP.NET Core development certificate instead of `http` |
 | `PlatformMocksSettings:Profile:MobileNumber` | `+4799999999` | The mobile number everyone gets |
 | `PlatformMocksSettings:Profile:ReservedPersons` | `["99999999901"]` | National identity numbers that are reserved |
 | `PlatformMocksSettings:Profile:PersonsWithoutContactPoints` | `["88888888801"]` | National identity numbers with no email and no mobile number |

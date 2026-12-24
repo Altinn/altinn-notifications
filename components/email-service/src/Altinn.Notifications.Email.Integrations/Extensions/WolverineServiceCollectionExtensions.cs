@@ -34,6 +34,12 @@ public static class WolverineServiceCollectionExtensions
 
         services.Configure<WolverineSettings>(wolverineSection);
 
+        services.AddHealthChecks().AddWolverineDependencyHealthChecks(
+            wolverineSettings.ServiceBusConnectionString,
+            wolverineSettings.EmailSendQueueName,
+            wolverineSettings.EmailStatusCheckQueueName,
+            wolverineSettings.ComposedEmailSendQueueName);
+
         services.AddWolverine(opts =>
         {
             opts.ConfigureNotificationsDefaults(hostEnvironment, wolverineSettings.ServiceBusConnectionString);
@@ -75,6 +81,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailSendQueueName)
+                        .MaximumConcurrentCalls(wolverineSettings.MaximumConcurrentCalls)
                         .ListenerCount(wolverineSettings.EmailSendListenerCount);
 
         wolverineOptions.Policies.Add(new SendEmailCommandHandlerPolicy(wolverineSettings));
@@ -99,6 +106,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.ComposedEmailSendQueueName)
+                        .MaximumConcurrentCalls(wolverineSettings.MaximumConcurrentCalls)
                         .ListenerCount(wolverineSettings.ComposedEmailSendListenerCount);
 
         wolverineOptions.Policies.Add(new SendComposedEmailCommandHandlerPolicy(wolverineSettings));
@@ -154,6 +162,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.EmailStatusCheckQueueName)
+                        .MaximumConcurrentCalls(wolverineSettings.MaximumConcurrentCalls)
                         .ListenerCount(wolverineSettings.EmailStatusCheckListenerCount);
 
         wolverineOptions.Policies.Add(new CheckEmailSendStatusHandlerPolicy(wolverineSettings));

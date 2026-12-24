@@ -21,6 +21,7 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.Persistence;
 
+[Collection(GlobalStateSerialCollection.Name)]
 public sealed class OrderRepositoryTests : IAsyncLifetime
 {
     private readonly List<Guid> _orderIdsToDelete;
@@ -135,6 +136,118 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Create_NotificationOrder_InternalIdIsNotPersistedInJson()
+    {
+        // Arrange
+        OrderRepository repo = (OrderRepository)ServiceUtil
+            .GetServices([typeof(IOrderRepository)])
+            .First(i => i.GetType() == typeof(OrderRepository));
+
+        NotificationOrder order = new()
+        {
+            Id = Guid.NewGuid(),
+            Created = DateTime.UtcNow,
+            Creator = new("test"),
+            Templates = [new SmsTemplate("Altinn", "This is the body")]
+        };
+
+        _orderIdsToDelete.Add(order.Id);
+        await repo.Create(order);
+
+        // Act
+        bool hasInternalId = await PostgreUtil.RunSqlReturnOutput<bool>(
+            $"SELECT notificationorder ? 'InternalId' OR notificationorder ? 'internalId' FROM notifications.orders WHERE alternateid = '{order.Id}'");
+
+        // Assert
+        Assert.True(order.InternalId.HasValue);
+        Assert.False(hasInternalId);
+    }
+
+    [Fact]
+    public async Task GetNextPastDueOrder_ReturnsPastDueRegisteredOrderThroughPublicRepositoryMethod()
+    {
+        // Arrange
+        OrderRepository repo = (OrderRepository)ServiceUtil
+            .GetServices([typeof(IOrderRepository)])
+            .First(i => i.GetType() == typeof(OrderRepository));
+
+        NotificationOrder order = new()
+        {
+            Id = Guid.NewGuid(),
+            Created = DateTime.UtcNow,
+            RequestedSendTime = DateTime.UtcNow.AddMinutes(-10),
+            Creator = new("test"),
+            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
+        };
+
+        _orderIdsToDelete.Add(order.Id);
+        await repo.Create(order);
+        await PostgreUtil.RunSql(
+            $"UPDATE notifications.orders SET processedstatus = 'Cancelled' WHERE processedstatus = 'Registered' AND alternateid <> '{order.Id}'");
+
+        IUnitOfWorkRepository unitOfWorkRepository = (IUnitOfWorkRepository)ServiceUtil
+            .GetServices([typeof(IUnitOfWorkRepository)])
+            .First(i => i.GetType() == typeof(UnitOfWorkRepository));
+        UnitOfWork unitOfWork = await unitOfWorkRepository.StartUnitOfWork();
+
+        // Act
+        NotificationOrder? result = await repo.GetNextPastDueOrder(
+            unitOfWork,
+            processRetry: false,
+            TestContext.Current.CancellationToken);
+        await unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(order.Id, result.Id);
+        Assert.Equal(order.InternalId, result.InternalId);
+        Assert.Equal(OrderProcessingStatus.Registered, result.OrderProcessingStatus);
+    }
+
+    [Fact]
+    public async Task GetNextPastDueOrder_ProcessRetryReturnsRetryingOrderThroughPublicRepositoryMethod()
+    {
+        // Arrange
+        OrderRepository repo = (OrderRepository)ServiceUtil
+            .GetServices([typeof(IOrderRepository)])
+            .First(i => i.GetType() == typeof(OrderRepository));
+
+        NotificationOrder order = new()
+        {
+            Id = Guid.NewGuid(),
+            Created = DateTime.UtcNow,
+            RequestedSendTime = DateTime.UtcNow.AddMinutes(-10),
+            Creator = new("test"),
+            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
+        };
+
+        _orderIdsToDelete.Add(order.Id);
+        await repo.Create(order);
+        await PostgreUtil.RunSql(
+            $"UPDATE notifications.orders SET processedstatus = 'Retrying', processed = '-infinity' WHERE alternateid = '{order.Id}'");
+        await PostgreUtil.RunSql(
+            $"UPDATE notifications.orders SET processedstatus = 'Cancelled' WHERE processedstatus = 'Retrying' AND alternateid <> '{order.Id}'");
+
+        IUnitOfWorkRepository unitOfWorkRepository = (IUnitOfWorkRepository)ServiceUtil
+            .GetServices([typeof(IUnitOfWorkRepository)])
+            .First(i => i.GetType() == typeof(UnitOfWorkRepository));
+        UnitOfWork unitOfWork = await unitOfWorkRepository.StartUnitOfWork();
+
+        // Act
+        NotificationOrder? result = await repo.GetNextPastDueOrder(
+            unitOfWork,
+            processRetry: true,
+            TestContext.Current.CancellationToken);
+        await unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(order.Id, result.Id);
+        Assert.Equal(order.InternalId, result.InternalId);
+        Assert.Equal(OrderProcessingStatus.Retrying, result.OrderProcessingStatus);
+    }
+
+    [Fact]
     public async Task GetOrderWithStatusById_ConfirmConditionEndpoint()
     {
         // Arrange
@@ -163,88 +276,6 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         // Assert
         Assert.Equal("https://vg.no/condition", actual?.ConditionEndpoint?.ToString());
-    }
-
-    [Fact]
-    public async Task SetProcessingStatus_AllStatusesSupported()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("test"),
-            Templates =
-            [
-                new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain),
-                new SmsTemplate("Altinn", "This is the body")
-            ],
-            ConditionEndpoint = new Uri("https://vg.no/condition")
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-
-        foreach (OrderProcessingStatus statusType in Enum.GetValues<OrderProcessingStatus>())
-        {
-            // Act
-            await repo.SetProcessingStatus(order.Id, statusType);
-
-            // Assert
-            string sql = $@"SELECT count(1)
-                                FROM notifications.orders
-                                WHERE alternateid = '{order.Id}'
-                                AND processedstatus = '{statusType}'";
-
-            int orderCount = await PostgreUtil.RunSqlReturnOutput<int>(sql);
-
-            Assert.Equal(1, orderCount);
-        }
-    }
-
-    [Fact]
-    public async Task SetProcessingStatus_SetsProcessedTimestamp()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("test"),
-            Templates =
-            [
-                new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)
-            ]
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-
-        // Record time before setting status, from the database clock since processed is set by the database itself
-        DateTime beforeStatusUpdate = await PostgreUtil.GetDatabaseUtcNow();
-
-        // Act
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.SendConditionNotMet);
-
-        // Assert - verify processed timestamp was set
-        string sql = $@"SELECT processed
-                            FROM notifications.orders
-                            WHERE alternateid = '{order.Id}'";
-
-        DateTime? processedTimestamp = await PostgreUtil.RunSqlReturnOutput<DateTime?>(sql);
-        DateTime afterStatusUpdate = await PostgreUtil.GetDatabaseUtcNow();
-
-        Assert.NotNull(processedTimestamp);
-        Assert.True(processedTimestamp.Value >= beforeStatusUpdate, "Processed timestamp should be set to current time or later");
-        Assert.True(processedTimestamp.Value <= afterStatusUpdate, "Processed timestamp should be close to current time");
     }
 
     [Fact]
@@ -1641,9 +1672,9 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         // Verify reminder
         Assert.NotNull(result.OrderChainReceipt.Reminders);
-        Assert.Single(result.OrderChainReceipt.Reminders);
-        Assert.Null(result.OrderChainReceipt.Reminders[0].SendersReference);
-        Assert.Equal(reminderId, result.OrderChainReceipt.Reminders[0].ShipmentId);
+        NotificationOrderChainShipment reminder = Assert.Single(result.OrderChainReceipt.Reminders);
+        Assert.Null(reminder.SendersReference);
+        Assert.Equal(reminderId, reminder.ShipmentId);
     }
 
     [Fact]
@@ -1958,12 +1989,13 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             case OrderProcessingStatus.Processed:
             case OrderProcessingStatus.Processing:
             case OrderProcessingStatus.SendConditionNotMet:
-                await repo.SetProcessingStatus(notificationOrderId, currentStatus);
+                await PostgreUtil.SetProcessingStatus(notificationOrderId, currentStatus);
                 break;
         }
 
         // Act
-        bool statusUpdatingResult = await repo.TryCompleteOrderBasedOnNotificationsState(notificationOrderId, AlternateIdentifierSource.Order);
+        bool statusUpdatingResult = await PostgreUtil.RunSqlReturnOutput<bool>(
+            $"SELECT notifications.trymarkorderascompleted('{notificationOrderId}', 'ORDER')");
         string mainOrderSql = $@"SELECT count(*) FROM notifications.orders WHERE alternateid = '{notificationOrderId}' and type = 'Notification' and processedstatus = '{expectedStatus}'";
         int mainOrderCount = await PostgreUtil.RunSqlReturnOutput<int>(mainOrderSql);
 
@@ -1971,6 +2003,54 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Assert.Equal(1, mainOrderCount);
         Assert.NotNull(orderCreationResult);
         Assert.Equal(shouldUpdateStatus, statusUpdatingResult);
+    }
+
+    [Fact]
+    public async Task TryCompleteOrderBasedOnNotificationsState_WithPendingNotification_LeavesOrderProcessed()
+    {
+        // Arrange
+        Guid orderId = Guid.NewGuid();
+        Guid notificationId = Guid.NewGuid();
+        _orderIdsToDelete.Add(orderId);
+
+        NotificationOrder order = new()
+        {
+            Id = orderId,
+            Created = DateTime.UtcNow,
+            Creator = new("ttd"),
+            Type = OrderType.Notification,
+            Templates = [new SmsTemplate("Altinn", "Pending SMS body")]
+        };
+
+        OrderRepository repo = (OrderRepository)ServiceUtil
+            .GetServices([typeof(IOrderRepository)])
+            .First(i => i.GetType() == typeof(OrderRepository));
+
+        await repo.Create(order);
+        await PostgreUtil.SetProcessingStatus(orderId, OrderProcessingStatus.Processing);
+
+        SmsNotification notification = new()
+        {
+            Id = notificationId,
+            OrderId = orderId,
+            Recipient = new SmsRecipient { MobileNumber = "+4799999999" },
+            SendResult = new(SmsNotificationResultType.New, DateTime.UtcNow)
+        };
+        await PostgreUtil.InsertSmsNotification(notification, DateTime.UtcNow.AddDays(1));
+
+        // Act
+        bool statusUpdatingResult = await PostgreUtil.RunSqlReturnOutput<bool>(
+            $"SELECT notifications.trymarkorderascompleted('{orderId}', 'ORDER')");
+
+        // Assert
+        Assert.False(statusUpdatingResult);
+        string status = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT processedstatus FROM notifications.orders WHERE alternateid = '{orderId}'");
+        Assert.Equal(OrderProcessingStatus.Processed.ToString(), status);
+
+        string notificationResult = await PostgreUtil.RunSqlReturnOutput<string>(
+            $"SELECT result FROM notifications.smsnotifications WHERE alternateid = '{notificationId}'");
+        Assert.Equal(SmsNotificationResultType.New.ToString(), notificationResult);
     }
 
     [Fact]
@@ -2194,7 +2274,16 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         };
 
         // Act & Assert
-        await Assert.ThrowsAnyAsync<Exception>(async () => await orderRepository.Create(secondInstantOrder, secondNotificationOrder, secondSmsNotification, creationDateTime.AddSeconds(10800), 1, TestContext.Current.CancellationToken));
+        Npgsql.PostgresException ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(
+            async () => await orderRepository.Create(
+                secondInstantOrder,
+                secondNotificationOrder,
+                secondSmsNotification,
+                creationDateTime.AddSeconds(10800),
+                1,
+                TestContext.Current.CancellationToken));
+        Assert.Equal("23505", ex.SqlState);
+        Assert.Equal("orderschain_unique_idempotency_creator_type", ex.ConstraintName);
 
         // Verify Orders Chain
         string persistedOrderChainSql = $@"SELECT count(*) FROM notifications.orderschain WHERE orderid = '{firstOrderChainId}'";
@@ -2824,11 +2913,12 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         Guid firstOrderId = Guid.NewGuid();
         Guid secondOrderId = Guid.NewGuid();
         Guid orderChainId = Guid.NewGuid();
+        Guid secondOrderChainId = Guid.NewGuid();
         string idempotencyId = Guid.NewGuid().ToString();
 
         _orderIdsToDelete.Add(firstOrderId);
         _orderIdsToDelete.Add(secondOrderId);
-        _ordersChainIdsToDelete.Add(orderChainId);
+        _ordersChainIdsToDelete.AddRange([orderChainId, secondOrderChainId]);
 
         var creationDateTime = DateTime.UtcNow;
 
@@ -2884,7 +2974,11 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         var result1 = await sut.Create(instantNotificationOrder, notificationOrder, smsNotification, creationDateTime.AddHours(48), 1, TestContext.Current.CancellationToken);
 
         // Try to create a second order with the same idempotencyId but a different orderId
-        var instantNotificationOrder2 = instantNotificationOrder with { OrderId = secondOrderId };
+        var instantNotificationOrder2 = instantNotificationOrder with
+        {
+            OrderId = secondOrderId,
+            OrderChainId = secondOrderChainId
+        };
 
         var notificationOrder2 = new NotificationOrder
         {
@@ -2911,8 +3005,13 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             await sut.Create(instantNotificationOrder2, notificationOrder2, smsNotification2, creationDateTime.AddHours(48), 1, TestContext.Current.CancellationToken));
 
         Assert.Equal("23505", ex.SqlState); // 23505 = unique_violation in PostgreSQL
+        Assert.Equal("orderschain_unique_idempotency_creator_type", ex.ConstraintName);
         Assert.NotNull(result1);
         Assert.Equal(firstOrderId, result1.Notification.ShipmentId);
+
+        int secondOrderCount = await PostgreUtil.RunSqlReturnOutput<int>(
+            $"SELECT count(*) FROM notifications.orders WHERE alternateid = '{secondOrderId}'");
+        Assert.Equal(0, secondOrderCount);
     }
 
     [Fact]
@@ -3347,7 +3446,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var emailNotification = new EmailNotification
         {
@@ -3404,7 +3503,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var emailNotification = new EmailNotification
         {
@@ -3598,7 +3697,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         // Two notifications with the same Id triggers a unique constraint violation on the second insert,
         // after the first has already been written within the transaction.
@@ -3629,6 +3728,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
             PersistProcessingResultAsyncWithUnitOfWork(repo, order, emailResult, smsResult, TestContext.Current.CancellationToken));
         Assert.Equal("23505", ex.SqlState);
+        Assert.Equal("emailnotifications_alternateid_key", ex.ConstraintName);
 
         // Verify: no notifications were persisted (first insert rolled back)
         string notificationCountSql = $@"SELECT count(1) FROM notifications.emailnotifications e
@@ -3636,7 +3736,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         int notificationCount = await PostgreUtil.RunSqlReturnOutput<int>(notificationCountSql);
         Assert.Equal(0, notificationCount);
 
-        // Verify: order status unchanged (SetProcessingStatus also rolled back)
+        // Verify: order status remains Processing because it was set outside this test transaction
         string statusSql = $"SELECT processedstatus FROM notifications.orders WHERE alternateid = '{order.Id}'";
         string actualStatus = await PostgreUtil.RunSqlReturnOutput<string>(statusSql);
         Assert.Equal(OrderProcessingStatus.Processing.ToString(), actualStatus);
@@ -3648,153 +3748,6 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         int notificationLogCount = await PostgreUtil.SelectNotificationLogEntryCount(order.Id);
         Assert.Equal(0, notificationLogCount);
-    }
-
-    [Fact]
-    public async Task SetOrderSendConditionNotMetAsync_SetsStatusAndWritesStatusFeed()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("ttd"),
-            SendersReference = "tx-test-condition-not-met",
-            Type = OrderType.Notification,
-            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
-
-        // Act
-        await SetOrderSendConditionNotMetAsyncWithUnitOfWork(repo, order, TestContext.Current.CancellationToken);
-
-        // Assert
-        string statusSql = $"SELECT processedstatus FROM notifications.orders WHERE alternateid = '{order.Id}'";
-        string actualStatus = await PostgreUtil.RunSqlReturnOutput<string>(statusSql);
-        Assert.Equal(OrderProcessingStatus.SendConditionNotMet.ToString(), actualStatus);
-
-        int statusFeedCount = await PostgreUtil.SelectStatusFeedEntryCount(order.Id);
-        Assert.Equal(1, statusFeedCount);
-
-        string jsonSql = $@"SELECT sf.orderstatus FROM notifications.statusfeed sf
-            JOIN notifications.orders o ON sf.orderid = o._id WHERE o.alternateid = '{order.Id}'";
-        string statusJson = await PostgreUtil.RunSqlReturnOutput<string>(jsonSql);
-        using var doc = JsonDocument.Parse(statusJson);
-        Assert.Equal(0, doc.RootElement.GetProperty("Recipients").GetArrayLength());
-        Assert.Equal("Order_SendConditionNotMet", doc.RootElement.GetProperty("Status").GetString());
-
-        Assert.Equal(0, await PostgreUtil.SelectNotificationLogEntryCount(order.Id));
-    }
-
-    [Fact]
-    public async Task SetOrderSendConditionNotMetAsync_SendersReferenceNull_WritesStatusFeedWithNullReference()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("ttd"),
-            SendersReference = null,
-            Type = OrderType.Notification,
-            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
-
-        // Act
-        await SetOrderSendConditionNotMetAsyncWithUnitOfWork(repo, order, TestContext.Current.CancellationToken);
-
-        // Assert
-        int statusFeedCount = await PostgreUtil.SelectStatusFeedEntryCount(order.Id);
-        Assert.Equal(1, statusFeedCount);
-
-        string jsonSql = $@"SELECT sf.orderstatus FROM notifications.statusfeed sf
-            JOIN notifications.orders o ON sf.orderid = o._id WHERE o.alternateid = '{order.Id}'";
-        string statusJson = await PostgreUtil.RunSqlReturnOutput<string>(jsonSql);
-        using var doc = JsonDocument.Parse(statusJson);
-        Assert.Equal(0, doc.RootElement.GetProperty("Recipients").GetArrayLength());
-        Assert.Equal("Order_SendConditionNotMet", doc.RootElement.GetProperty("Status").GetString());
-        Assert.False(doc.RootElement.TryGetProperty("SendersReference", out var sendersReferenceProperty) && sendersReferenceProperty.ValueKind != JsonValueKind.Null);
-    }
-
-    [Fact]
-    public async Task SetOrderSendConditionNotMetAsync_WhenAlreadySendConditionNotMet_IsIdempotentNoOp()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        NotificationOrder order = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("ttd"),
-            SendersReference = "idempotency-test-already-not-met",
-            Type = OrderType.Notification,
-            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
-        };
-
-        _orderIdsToDelete.Add(order.Id);
-        await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
-
-        // First delivery — normal path
-        await SetOrderSendConditionNotMetAsyncWithUnitOfWork(repo, order, TestContext.Current.CancellationToken);
-
-        // Act — second delivery, order is already SendConditionNotMet (real duplicate-delivery race)
-        // Should not throw and should not write a second status feed entry
-        await SetOrderSendConditionNotMetAsyncWithUnitOfWork(repo, order, TestContext.Current.CancellationToken);
-
-        // Assert
-        string statusSql = $"SELECT processedstatus FROM notifications.orders WHERE alternateid = '{order.Id}'";
-        string actualStatus = await PostgreUtil.RunSqlReturnOutput<string>(statusSql);
-        Assert.Equal(OrderProcessingStatus.SendConditionNotMet.ToString(), actualStatus);
-
-        int statusFeedCount = await PostgreUtil.SelectStatusFeedEntryCount(order.Id);
-        Assert.Equal(1, statusFeedCount); // only one entry, not two
-    }
-
-    [Fact]
-    public async Task SetOrderSendConditionNotMetAsync_WhenOrderDoesNotExistInDb_ThrowsAndRollsBack()
-    {
-        // Arrange
-        OrderRepository repo = (OrderRepository)ServiceUtil
-            .GetServices([typeof(IOrderRepository)])
-            .First(i => i.GetType() == typeof(OrderRepository));
-
-        // An order that is never persisted to the DB.
-        // SetOrderSendConditionNotMetAsync updates 0 rows and throws InvalidOperationException.
-        NotificationOrder ghostOrder = new()
-        {
-            Id = Guid.NewGuid(),
-            Created = DateTime.UtcNow,
-            Creator = new("ttd"),
-            Type = OrderType.Notification,
-            Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
-        };
-
-        // Act & Assert
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            SetOrderSendConditionNotMetAsyncWithUnitOfWork(repo, ghostOrder, TestContext.Current.CancellationToken));
-
-        string orderCountSql = $"SELECT count(1) FROM notifications.orders WHERE alternateid = '{ghostOrder.Id}'";
-        int orderCount = await PostgreUtil.RunSqlReturnOutput<int>(orderCountSql);
-        Assert.Equal(0, orderCount);
     }
 
     [Fact]
@@ -3922,7 +3875,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
         string statusAboveLimit = await PostgreUtil.RunSqlReturnOutput<string>(statusSql);
         Assert.Equal(OrderProcessingStatus.RetryExhausted.ToString(), statusAboveLimit);
 
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Failed);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Failed);
 
         NotificationOrderWithStatus? reviewedOrder = await repo.GetOrderWithStatusById(order.Id, "ttd");
         Assert.NotNull(reviewedOrder);
@@ -3943,12 +3896,13 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             Created = DateTime.UtcNow,
             Creator = new("ttd"),
             Type = OrderType.Notification,
+            SmsSendingTimePolicy = SendingTimePolicy.Anytime,
             Templates = [new SmsTemplate("Altinn", "sms-body")]
         };
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var notificationId = Guid.NewGuid();
         var expiry = DateTime.UtcNow.AddHours(48);
@@ -3994,10 +3948,21 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         DateTime storedExpiry = await PostgreUtil.RunSqlReturnOutput<DateTime>($"SELECT expirytime {baseQuery}");
         Assert.Equal(expiry, storedExpiry, TimeSpan.FromSeconds(1));
+
+        short sendingTimePolicy = await PostgreUtil.RunSqlReturnOutput<short>($"SELECT sendingtimepolicy {baseQuery}");
+        Assert.Equal((short)SendingTimePolicy.Anytime, sendingTimePolicy);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid {baseQuery}");
+        Assert.Equal(order.InternalId, internalId);
     }
 
-    [Fact]
-    public async Task PersistProcessingResultAsync_EmailNotification_PersistsAllRecipientFields()
+    [Theory]
+    [InlineData(null, SendingTimePolicy.Daytime)]
+    [InlineData(SendingTimePolicy.Anytime, SendingTimePolicy.Daytime)]
+    [InlineData(SendingTimePolicy.Daytime, SendingTimePolicy.Anytime)]
+    public async Task PersistProcessingResultAsync_EmailNotification_PersistsAllRecipientFieldsAndSendingTimePolicy(
+        SendingTimePolicy? emailSendingTimePolicy,
+        SendingTimePolicy smsSendingTimePolicy)
     {
         // Arrange
         OrderRepository repo = (OrderRepository)ServiceUtil
@@ -4010,12 +3975,14 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             Created = DateTime.UtcNow,
             Creator = new("ttd"),
             Type = OrderType.Notification,
+            EmailSendingTimePolicy = emailSendingTimePolicy,
+            SmsSendingTimePolicy = smsSendingTimePolicy,
             Templates = [new EmailTemplate("noreply@altinn.no", "Subject", "Body", EmailContentType.Plain)]
         };
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var notificationId = Guid.NewGuid();
         var expiry = DateTime.UtcNow.AddHours(24);
@@ -4068,6 +4035,15 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         long totalAttachmentSizeBytes = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT total_attachment_size_bytes {baseQuery}");
         Assert.Equal(0L, totalAttachmentSizeBytes);
+
+        short sendingTimePolicy = await PostgreUtil.RunSqlReturnOutput<short>($"SELECT sendingtimepolicy {baseQuery}");
+        Assert.Equal((short)(emailSendingTimePolicy ?? SendingTimePolicy.Anytime), sendingTimePolicy);
+
+        bool isComposed = await PostgreUtil.RunSqlReturnOutput<bool>($"SELECT iscomposed {baseQuery}");
+        Assert.False(isComposed);
+
+        long internalId = await PostgreUtil.RunSqlReturnOutput<long>($"SELECT _orderid {baseQuery}");
+        Assert.Equal(order.InternalId, internalId);
     }
 
     [Fact]
@@ -4093,7 +4069,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var emailNotifications = new List<EmailNotification>
         {
@@ -4149,7 +4125,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var emailNotifications = new List<EmailNotification>
         {
@@ -4213,7 +4189,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         var emailResult = new EmailOrderProcessingResult([], ExpirationDateTime: null);
         var smsResult = new SmsOrderProcessingResult([], ExpirationDateTime: null);
@@ -4677,7 +4653,7 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
 
         _orderIdsToDelete.Add(order.Id);
         await repo.Create(order);
-        await repo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await PostgreUtil.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
 
         return (repo, order);
     }
@@ -4758,29 +4734,6 @@ public sealed class OrderRepositoryTests : IAsyncLifetime
             bool isCompleted = await repo.PersistProcessingResultAsync(unitOfWork, order, emailResult, smsResult, cancellationToken);
             await unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
             return isCompleted;
-        }
-        catch
-        {
-            await unitOfWorkRepository.RollbackUnitOfWork(unitOfWork);
-            throw;
-        }
-    }
-
-    private static async Task SetOrderSendConditionNotMetAsyncWithUnitOfWork(
-        OrderRepository repo,
-        NotificationOrder order,
-        CancellationToken cancellationToken)
-    {
-        IUnitOfWorkRepository unitOfWorkRepository = (IUnitOfWorkRepository)ServiceUtil
-            .GetServices([typeof(IUnitOfWorkRepository)])
-            .First(i => i.GetType() == typeof(UnitOfWorkRepository));
-
-        UnitOfWork unitOfWork = await unitOfWorkRepository.StartUnitOfWork();
-
-        try
-        {
-            await repo.SetOrderSendConditionNotMetAsync(unitOfWork, order, cancellationToken);
-            await unitOfWorkRepository.CommitUnitOfWork(unitOfWork);
         }
         catch
         {

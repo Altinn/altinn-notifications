@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -149,7 +149,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
 
         // Act
@@ -181,7 +181,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
 
         // Act
@@ -219,7 +219,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -258,7 +258,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -296,7 +296,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -374,7 +374,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
             RequestedSendTime = DateTime.UtcNow.AddDays(1)
         };
 
-        return new StringContent(request.Serialize(), Encoding.UTF8, "application/json");
+        return new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json");
     }
 
     private HttpClient GetTestClient(IValidator<SmsNotificationOrderRequestExt>? validator = null, IOrderRequestService? orderService = null, IServiceOwnerService? serviceOwnerService = null, bool useRealValidator = false)

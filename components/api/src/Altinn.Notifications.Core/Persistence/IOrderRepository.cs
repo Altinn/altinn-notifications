@@ -139,8 +139,6 @@ public interface IOrderRepository
     /// <summary>
     /// Sets processing status of an order
     /// </summary>
-    public Task SetProcessingStatus(Guid orderId, OrderProcessingStatus status);
-
     /// <summary>
     /// Gets an order based on the provided id within the provided creator scope
     /// </summary>
@@ -221,25 +219,6 @@ public interface IOrderRepository
     public Task<Result<NotificationOrderWithStatus, CancellationError>> CancelOrder(Guid id, string creator);
 
     /// <summary>
-    /// Updates the status of a notification order to 'Completed' when all associated SMS and Email notifications have reached their respective terminal states.
-    /// </summary>
-    /// <param name="notificationId">
-    /// The identifier of the notification (SMS or Email) that triggered the evaluation. If null, the operation is skipped.
-    /// </param>
-    /// <param name="source">
-    /// The source type of the alternate identifier.
-    /// </param>
-    /// <returns>
-    /// <c>true</c> if the order status was successfully updated to 'Completed';
-    /// <c>false</c> if the order was already completed or if not all notifications have reached terminal states.
-    /// </returns>
-    /// <remarks>
-    /// This method locates the order linked to the provided notification identifier and verifies whether all
-    /// related notifications have reached terminal states. The status is only updated to 'Completed' if this condition is met.
-    /// </remarks>
-    public Task<bool> TryCompleteOrderBasedOnNotificationsState(Guid? notificationId, AlternateIdentifierSource source);
-
-    /// <summary>
     /// Retrieves tracking information for an instant notification order using the creator's name and idempotency identifier.
     /// </summary>
     /// <param name="creatorName">
@@ -273,12 +252,6 @@ public interface IOrderRepository
         EmailOrderProcessingResult emailOrderProcessingResult,
         SmsOrderProcessingResult smsOrderProcessingResult,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Atomically sets the order status to <see cref="OrderProcessingStatus.SendConditionNotMet"/> and
-    /// inserts the corresponding status feed entry within a single database transaction.
-    /// </summary>
-    Task SetOrderSendConditionNotMetAsync(UnitOfWork unitOfWork, NotificationOrder order, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Records a failed processing attempt and its reason, setting the order status to

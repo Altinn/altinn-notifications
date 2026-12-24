@@ -35,6 +35,10 @@ public static class WolverineServiceCollectionExtensions
             .AddSingleton(wolverineSettings)
             .Configure<WolverineSettings>(wolverineSection);
 
+        services.AddHealthChecks().AddWolverineDependencyHealthChecks(
+            wolverineSettings.ServiceBusConnectionString,
+            wolverineSettings.SendSmsQueueName);
+
         services.AddWolverine(opts =>
         {
             opts.ConfigureNotificationsDefaults(hostEnvironment, wolverineSettings.ServiceBusConnectionString);
@@ -67,6 +71,7 @@ public static class WolverineServiceCollectionExtensions
         }
 
         wolverineOptions.ListenToAzureServiceBusQueue(wolverineSettings.SendSmsQueueName)
+                        .MaximumConcurrentCalls(wolverineSettings.MaximumConcurrentCalls)
                         .ListenerCount(wolverineSettings.SendSmsListenerCount);
 
         wolverineOptions.Policies.Add(new SendSmsCommandHandlerPolicy(wolverineSettings));

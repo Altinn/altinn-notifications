@@ -47,4 +47,9 @@ public class WolverineSettings : WolverineSettingsBase
     /// Produced by this SMS service and consumed by the Notifications API.
     /// </summary>
     public string SmsSendResultQueueName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the maximum number of calls that can run concurrently.
+    /// </summary>
+    public int MaximumConcurrentCalls { get; set; } = 20;
 }

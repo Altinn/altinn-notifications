@@ -1,5 +1,3 @@
-﻿using System.Text.Json;
-
 using Altinn.Notifications.Core.Enums;
 
 namespace Altinn.Notifications.Core.Models;
@@ -50,13 +48,5 @@ public class Email
         FromAddress = fromAddress;
         ToAddress = toAddress;
         ContentType = contentType;
-    }
-
-    /// <summary>
-    /// Json serializes the <see cref="Email"/>
-    /// </summary>
-    public string Serialize()
-    {
-        return JsonSerializer.Serialize(this, JsonSerializerOptionsProvider.Options);
     }
 }

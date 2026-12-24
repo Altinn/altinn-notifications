@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Altinn.Notifications.Models.Sms;
@@ -24,13 +23,4 @@ public class SmsNotificationOrderRequestExt : NotificationOrderRequestBaseExt
     [JsonPropertyName("body")]
     [Required]
     public string Body { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Serializes the <see cref="SmsNotificationOrderRequestExt"/> to JSON.
-    /// </summary>
-    /// <returns>A JSON string representation of the object.</returns>
-    public string Serialize()
-    {
-        return JsonSerializer.Serialize(this);
-    }
 }

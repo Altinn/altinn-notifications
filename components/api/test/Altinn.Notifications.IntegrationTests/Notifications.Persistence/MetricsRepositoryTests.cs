@@ -12,6 +12,7 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.Persistence;
 
+[Collection(GlobalStateSerialCollection.Name)]
 public sealed class MetricsRepositoryTests : IAsyncLifetime
 {
     private readonly List<Guid> _orderIdsToDelete = [];
@@ -31,6 +32,7 @@ public sealed class MetricsRepositoryTests : IAsyncLifetime
         foreach (var id in _orderIdsToDelete)
         {
             await PostgreUtil.DeleteStatusFeedFromDb(id);
+            await PostgreUtil.DeleteNotificationLogFromDb(id);
             await PostgreUtil.DeleteOrderFromDb(id);
         }
     }
@@ -73,6 +75,7 @@ public sealed class MetricsRepositoryTests : IAsyncLifetime
 
         NotificationOrder order = await PostgreUtil.PopulateDBWithOrderAnd4Notifications(orgName, date);
         _orderIdsToDelete.Add(order.Id);
+        await PostgreUtil.RefreshMaterializedViews();
 
         // Act
         var result = await sut.GetDailySmsMetrics(date.Day, date.Month, date.Year, TestContext.Current.CancellationToken);
@@ -104,6 +107,7 @@ public sealed class MetricsRepositoryTests : IAsyncLifetime
 
         NotificationOrder order = await PostgreUtil.PopulateDBWithOrderAnd4Notifications(orgName, date);
         _orderIdsToDelete.Add(order.Id);
+        await PostgreUtil.RefreshMaterializedViews();
 
         // Act
         var result = await sut.GetDailyEmailMetrics(date.Day, date.Month, date.Year, TestContext.Current.CancellationToken);
