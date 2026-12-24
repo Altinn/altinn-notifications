@@ -30,12 +30,34 @@ internal sealed class QueueStatusSetter(ServiceBusAdministrationClient admin)
     ];
 
     /// <summary>
-    /// Creates a setter for the emulator whose HTTP port is <paramref name="managementPort"/>.
+    /// Creates a setter for the emulator that takes administration client calls on <paramref name="adminPort"/>.
     /// </summary>
-    /// <param name="managementPort">The emulator's HTTP port, the one its health check uses.</param>
-    public static QueueStatusSetter ForEmulator(int managementPort) =>
+    /// <param name="adminPort">
+    /// The port the emulator takes administration client calls on: the HTTP port of the Microsoft emulator, the one its health check
+    /// uses, or the AMQP port of OpenServiceBus, which serves the administration API next to AMQP.
+    /// </param>
+    public static QueueStatusSetter ForEmulator(int adminPort) =>
         new(new ServiceBusAdministrationClient(
-            $"Endpoint=sb://localhost:{managementPort};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"));
+            $"Endpoint=sb://localhost:{adminPort};SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"));
+
+    /// <summary>
+    /// Reads the status and message counts of <paramref name="queue"/>, or <see cref="QueueState.Unknown"/> where the emulator does not answer.
+    /// </summary>
+    /// <param name="queue">The queue's name.</param>
+    /// <param name="cancellationToken">Cancels the calls to the emulator.</param>
+    public async Task<QueueState> GetStateAsync(string queue, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var properties = (await admin.GetQueueAsync(queue, cancellationToken)).Value;
+            var runtime = (await admin.GetQueueRuntimePropertiesAsync(queue, cancellationToken)).Value;
+            return new QueueState(properties.Status.ToString(), runtime.ActiveMessageCount, runtime.DeadLetterMessageCount, runtime.ScheduledMessageCount);
+        }
+        catch (Exception e) when (e is ServiceBusException or RequestFailedException or HttpRequestException)
+        {
+            return QueueState.Unknown;
+        }
+    }
 
     /// <summary>
     /// Reads the names of the queues from the emulator's <c>config.json</c>.

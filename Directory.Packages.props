@@ -29,6 +29,8 @@
 		<PackageVersion Include="Aspire.Hosting" Version="17.0.1" />
 		<PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
 		<PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+		<!-- Pins Aspire.Hosting's transitive dependency to the version with the fix for GHSA-r5w3-c3gf-w53h. Remove when Aspire brings 18.1.2 or later itself. -->
+		<PackageVersion Include="YamlDotNet" Version="18.1.2" />
 
 		<!-- ASP.NET -->
 		<PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
