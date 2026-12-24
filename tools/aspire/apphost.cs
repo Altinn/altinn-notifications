@@ -126,15 +126,22 @@ else if (serviceBusEmulator == "openservicebus")
 {
     var explorerPort = builder.Configuration.GetValue("ServiceBus:ExplorerPort", 5400);
     var (otlpEndpoint, otlpApiKey) = AddOpenServiceBusTelemetry();
-    StartContainer("../asb-emulator", ["compose", "-f", "docker-compose.openservicebus.yaml", "up", "-d"], new()
+    Dictionary<string, string> composeVariables = new()
     {
-        ["OSB_IMAGE"] = builder.Configuration["ServiceBus:OpenServiceBusImage"] ?? "mauritsarissen/openservicebus:1.12.1",
         ["OSB_HOST_AMQP_PORT"] = serviceBusAmqpPort.ToString(),
         ["OSB_HOST_HTTP_PORT"] = serviceBusHealthPort.ToString(),
         ["OSB_HOST_EXPLORER_PORT"] = explorerPort.ToString(),
         ["OSB_OTLP_ENDPOINT"] = otlpEndpoint,
         ["OSB_OTLP_API_KEY"] = otlpApiKey,
-    });
+    };
+
+    // The default image and its version are in the compose file.
+    if (builder.Configuration["ServiceBus:OpenServiceBusImage"] is { Length: > 0 } openServiceBusImage)
+    {
+        composeVariables["OSB_IMAGE"] = openServiceBusImage;
+    }
+
+    StartContainer("../asb-emulator", ["compose", "-f", "docker-compose.openservicebus.yaml", "up", "-d"], composeVariables);
     serviceBus = builder.AddExecutable("servicebus", containerRuntime, ".", "logs", "-f", "openservicebus")
         .WithUrl("http://localhost:" + explorerPort, "Explorer");
     builder.AddExecutable("servicebus-otel", containerRuntime, ".", "logs", "-f", "openservicebus-otel")
@@ -306,8 +313,8 @@ void WriteBrunoEnvironment(Dictionary<string, string> variables)
     File.WriteAllLines(Path.Combine(collection, ".env.v2 aspire"), lines);
 }
 
-// OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) over OTLP, from images that have the
-// exporter, to a collector that splits them by queue and passes them on to the dashboard (tools/asb-emulator/otel-collector.yaml).
+// OpenServiceBus sends its own traces and metrics (osb.send, osb.messages.*, osb.queue.depth) over OTLP to a collector that splits
+// them by queue and passes them on to the dashboard (tools/asb-emulator/otel-collector.yaml).
 // The collector reaches the dashboard as host.docker.internal, but it does not trust the development certificate on the dashboard's
 // https OTLP endpoint, so the dashboard also takes OTLP over plain HTTP on ServiceBus:TelemetryPort, on localhost only. Aspire refuses
 // an http endpoint unless unsecured transport is allowed, which this turns on for that reason alone. That endpoint still needs the

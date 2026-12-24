@@ -56,7 +56,7 @@ Override `appsettings.json` in a git-ignored `appsettings.Local.json`.
 | `ServiceBus:AmqpPort` | `5672` | Host port for AMQP. Another port gives the services and `mock-acs` a connection string with that port, e.g. to run one emulator next to the other |
 | `ServiceBus:HealthPort` | `5300` | Host port for the emulator's health endpoint. Change it if 5300 is taken, e.g. by Altinn localtest. |
 | `ServiceBus:ExplorerPort` | `5400` | Host port for the OpenServiceBus Explorer UI. Only used with `openservicebus`. |
-| `ServiceBus:OpenServiceBusImage` | `mauritsarissen/openservicebus:1.12.1` | The OpenServiceBus image, e.g. a local build with [telemetry](#openservicebus-telemetry). Only used with `openservicebus`. |
+| `ServiceBus:OpenServiceBusImage` | (none) | Another OpenServiceBus image than the one in `docker-compose.openservicebus.yaml`, e.g. to try another version. Only used with `openservicebus`. |
 | `ServiceBus:TelemetryPort` | `21294` | The dashboard's extra OTLP/HTTP port on localhost, where OpenServiceBus sends its [telemetry](#openservicebus-telemetry). Only used with `openservicebus`. |
 | `Auth:Mode` | `mock` | `mock` or `at23`, see [Authentication](#authentication) |
 | `Auth:Port` | `5094` | Port of the `mock-auth` resource |
@@ -121,13 +121,13 @@ Aspire builds the API, Email and SMS projects in one coordinated build before it
 
 | | `microsoft` (default) | `openservicebus` |
 | :--- | :--- | :--- |
-| What | [Microsoft's emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator) and a SQL Server container, from `docker-compose.yaml` | [OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus) 1.12.1, one container from `docker-compose.openservicebus.yaml`, MIT-licensed, one maintainer |
-| Containers | `servicebus-emulator`, `mssql` | `openservicebus` |
+| What | [Microsoft's emulator](https://learn.microsoft.com/azure/service-bus-messaging/overview-emulator) and a SQL Server container, from `docker-compose.yaml` | [OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus) and a telemetry collector, from `docker-compose.openservicebus.yaml`. MIT-licensed, one maintainer |
+| Containers | `servicebus-emulator`, `mssql` | `openservicebus`, `openservicebus-otel` |
 | Ports | AMQP 5672, HTTP 5300 (health and administration client) | AMQP and administration client on 5672, REST API and health on 5300, Explorer UI on 5400 |
 | Queues after a restart | Empty and `Active` | Empty and `Active` (in-memory storage) |
 | UI | None | **Explorer** link on `servicebus`: queues with counts, status, send, receive, dead-letter, purge, and charts of the counts while the page is open |
 | Message counts | Always 0 | Active, dead-lettered and scheduled, as in Azure |
-| Suspended queues | Behave as in Azure | Differ from Azure, see [Set queue status](#set-queue-status) |
+| Suspended queues | Behave as in Azure | Keep and deliver waiting messages as in Azure, but connected listeners get no error, see [Set queue status](#set-queue-status) |
 
 To try OpenServiceBus next to a running Microsoft emulator, move its ports:
 
@@ -143,7 +143,7 @@ To try OpenServiceBus next to a running Microsoft emulator, move its ports:
 
 ### OpenServiceBus telemetry
 
-OpenServiceBus records its own traces and metrics, and the app host points the container at the dashboard. The 1.12.1 image has no exporter, so nothing arrives from it, and the queue resources show the message counts instead. An image with OTLP export (not released yet, see [mauritsarissen/OpenServiceBus](https://github.com/mauritsarissen/OpenServiceBus)) sends them as `servicebus`, with the queue in `messaging.destination.name`:
+OpenServiceBus sends its own traces and metrics to the dashboard as `servicebus`, with the queue in `messaging.destination.name`. This needs version 1.13.0 or later:
 
 * Traces: `osb.send`, `osb.receive` and `osb.settle` for every message. Each is a trace of its own: OpenServiceBus does not continue the sender's trace.
 * Metrics: `osb.messages.sent`, `.received`, `.dispositioned`, `.deadlettered` and `.expired`, and `osb.queue.depth` per queue, every 5 seconds. A counter shows up once it has counted something.
@@ -152,17 +152,6 @@ They go through an OpenTelemetry Collector, `openservicebus-otel` from the same 
 
 * Each queue's metrics and traces show on that queue's own Metrics and Traces pages, e.g. `altinn.notifications.sms.send`. Its dead-letter queues count as the queue, with `$DeadLetterQueue` or `$Transfer/$DeadLetterQueue` in the `subqueue` dimension.
 * `servicebus` keeps the metrics for all queues together, with the queue as a dimension. Its traces are only on the queues' pages, and under All resources.
-
-To use a local build of it:
-
-```json
-{
-  "ServiceBus": {
-    "Emulator": "openservicebus",
-    "OpenServiceBusImage": "openservicebus:otlp-dev"
-  }
-}
-```
 
 How it reaches the dashboard:
 
@@ -449,9 +438,8 @@ Aspire allows only letters, digits and hyphens in resource names, so the queue r
 | `Disabled` | `MessagingEntityDisabled` | `MessagingEntityDisabled` |
 
 * With the Microsoft emulator, listeners that are already connected start failing right away, and pick up the waiting messages as soon as the queue is `Active` again.
-* OpenServiceBus 1.12.1 does not do the same, so use the Microsoft emulator to test suspended queues:
+* With OpenServiceBus, messages also wait and are delivered once the queue is `Active` again, but two things differ. Use the Microsoft emulator to test how the services handle the error:
   * It sends connected listeners no error, so the services log no `MessagingEntityDisabled`. New receivers do get it.
-  * It counts every refused delivery to a connected listener as a delivery attempt. The services' listeners try every 3 seconds in Development, so after about 30 seconds a waiting message reaches `MaxDeliveryCount` (10) and goes to the dead-letter queue instead of to the service.
   * A receive that was already waiting when the queue was disabled can still get one message.
 * The emulator resets every queue to `Active` when it restarts.
 * From the terminal, in `tools/aspire`:
