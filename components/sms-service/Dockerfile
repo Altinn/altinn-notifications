@@ -33,6 +33,10 @@ EXPOSE 5092
 
 WORKDIR /app
 
+# Workaround for CVE-2026-124747, CVE-2026-38754 and CVE-2026-140044 until the base image ships
+# busybox 1.37.0-r35 or later. Remove when it does: https://github.com/Altinn/altinn-notifications/issues/2190
+RUN apk add --no-cache "busybox>=1.37.0-r35" "busybox-binsh>=1.37.0-r35" "ssl_client>=1.37.0-r35"
+
 COPY --from=build /app/out ./
 
 # setup the user and group
