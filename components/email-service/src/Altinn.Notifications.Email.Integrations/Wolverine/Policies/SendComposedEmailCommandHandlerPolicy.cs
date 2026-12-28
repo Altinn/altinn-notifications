@@ -34,11 +34,15 @@ internal sealed class SendComposedEmailCommandHandlerPolicy(WolverineSettings se
             .OnException<TimeoutException>()
             .Or<ServiceBusException>()
             .Or<TaskCanceledException>()
+            .Or<InvalidOperationException>()
+            .Or<EmailSendNetworkException>()
             .Or<AttachmentDownloadException>()
-            .Or<RequestFailedException>()
-            .Or<HttpRequestException>()
             .RetryWithCooldown(policy.GetCooldownDelays())
             .Then.ScheduleRetry(policy.GetScheduleDelays())
             .Then.MoveToErrorQueue();
+
+        chain.OnException<RequestFailedException>()
+            .Or<HttpRequestException>()
+            .MoveToErrorQueue();
     }
 }

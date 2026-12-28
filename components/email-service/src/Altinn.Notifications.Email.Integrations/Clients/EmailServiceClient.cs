@@ -86,6 +86,10 @@ public class EmailServiceClient : IEmailServiceClient
 
             return email.NotificationId;
         }
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientHttpStatus((int)e.StatusCode.Value))
+        {
+            throw new EmailSendNetworkException(email.NotificationId, e);
+        }
         catch (RequestFailedException e) when (e.ErrorCode == ErrorTypes.OperationIdAlreadyExists)
         {
             _logger.LogWarning(e, "// EmailServiceClient // SendEmail // ACS operationid already exists for NotificationId {NotificationId}.", email.NotificationId);
@@ -128,7 +132,7 @@ public class EmailServiceClient : IEmailServiceClient
                 IntermittentErrorDelay = GetDelayFromString(e.Message)
             };
         }
-        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientLookupStatus((int)e.StatusCode.Value))
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientHttpStatus((int)e.StatusCode.Value))
         {
             _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Network error checking ACS operation for NotificationId {NotificationId}", email.NotificationId);
             return new EmailClientErrorResponse
@@ -151,6 +155,10 @@ public class EmailServiceClient : IEmailServiceClient
                 AlternateId = email.NotificationId,
                 TotalAttachmentSizeBytes = totalAttachmentSizeBytes
             };
+        }
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientHttpStatus((int)e.StatusCode.Value))
+        {
+            throw new EmailSendNetworkException(email.NotificationId, e);
         }
         catch (RequestFailedException e) when (e.ErrorCode == ErrorTypes.OperationIdAlreadyExists)
         {
@@ -205,10 +213,10 @@ public class EmailServiceClient : IEmailServiceClient
 
     private static bool IsTransientLookupFailure(RequestFailedException e)
     {
-        return IsTransientLookupStatus(e.Status) || e.ErrorCode == ErrorTypes.ExcessiveCallVolumeErrorCode;
+        return IsTransientHttpStatus(e.Status) || e.ErrorCode == ErrorTypes.ExcessiveCallVolumeErrorCode;
     }
 
-    private static bool IsTransientLookupStatus(int status)
+    private static bool IsTransientHttpStatus(int status)
     {
         return status == 0 || status == (int)HttpStatusCode.RequestTimeout || status == (int)HttpStatusCode.TooManyRequests ||
             (status >= 500 && status < 600);

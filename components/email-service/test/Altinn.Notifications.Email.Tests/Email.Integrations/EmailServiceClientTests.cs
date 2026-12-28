@@ -142,6 +142,38 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         }
 
         [Theory]
+        [InlineData(-1, true)]
+        [InlineData(0, true)]
+        [InlineData(408, true)]
+        [InlineData(429, true)]
+        [InlineData(500, true)]
+        [InlineData(599, true)]
+        [InlineData(400, false)]
+        [InlineData(403, false)]
+        [InlineData(600, false)]
+        public async Task SendEmail_SendHttpException_OnlyRetriesTransientStatus(int status, bool transient)
+        {
+            var email = new global::Altinn.Notifications.Email.Core.Sending.Email(Guid.NewGuid(), "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain);
+            var networkError = new HttpRequestException("send failure", null, status < 0 ? null : (HttpStatusCode)status);
+            var sdk = new Mock<AcsEmailClient>();
+            sdk.Setup(c => c.SendAsync(WaitUntil.Started, It.IsAny<Azure.Communication.Email.EmailMessage>(), email.NotificationId, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(networkError);
+            var client = new EmailServiceClient(sdk.Object, new EmailServiceAdminSettings(), Mock.Of<IHttpClientFactory>(), Mock.Of<ILogger<EmailServiceClient>>());
+
+            if (transient)
+            {
+                var error = await Assert.ThrowsAsync<EmailSendNetworkException>(() => client.SendEmail(email, TestContext.Current.CancellationToken));
+                Assert.Same(networkError, error.InnerException);
+                Assert.Contains(email.NotificationId.ToString(), error.Message);
+            }
+            else
+            {
+                var error = await Assert.ThrowsAsync<HttpRequestException>(() => client.SendEmail(email, TestContext.Current.CancellationToken));
+                Assert.Same(networkError, error);
+            }
+        }
+
+        [Theory]
         [InlineData("OtherConflict")]
         [InlineData("operationidalreadyexists")]
         public async Task SendEmail_OtherConflict_RemainsFailure(string errorCode)
@@ -296,6 +328,87 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             checks.Verify(c => c.DispatchAsync(notificationId, null), Times.Once);
             results.VerifyNoOtherCalls();
             rateLimits.VerifyNoOtherCalls();
+        }
+
+        [Fact]
+        public async Task SendComposedEmail_SendNetworkFailure_ReplayFindsAcceptedOperation()
+        {
+            var email = MakeSingleAttachmentEmail();
+            int lookups = 0;
+            int sends = 0;
+            int downloads = 0;
+            var networkError = new HttpRequestException("Connection lost after submission");
+            var blobFactory = new Mock<IHttpClientFactory>();
+            blobFactory.Setup(f => f.CreateClient(nameof(EmailServiceClient)))
+                .Returns(() => new HttpClient(new FakeBlobHandler((_, _) =>
+                {
+                    downloads++;
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[5]) });
+                })));
+            var client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    if (request.Method == HttpMethod.Get)
+                    {
+                        lookups++;
+                        return lookups == 1 ? AcsNotFound() : AcsStatus(email.NotificationId, "Running");
+                    }
+
+                    sends++;
+                    Assert.Equal(email.NotificationId.ToString(), request.Headers.GetValues("Operation-Id").Single());
+                    throw networkError;
+                },
+                Mock.Of<ILogger<EmailServiceClient>>(),
+                blobFactory.Object);
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+
+            await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+            results.Verify(
+                d => d.DispatchAsync(It.Is<SendOperationResult>(result =>
+                    result.NotificationId == email.NotificationId && result.SendResult == EmailSendResult.Failed_TransientError)),
+                Times.Once);
+            rateLimits.Verify(d => d.DispatchAsync(It.IsAny<GenericServiceUpdate>()), Times.Once);
+            await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, lookups);
+            Assert.Equal(1, sends);
+            Assert.Equal(1, downloads);
+            checks.Verify(c => c.DispatchAsync(email.NotificationId, null), Times.Once);
+            results.VerifyNoOtherCalls();
+            rateLimits.VerifyNoOtherCalls();
+        }
+
+        [Theory]
+        [InlineData(-1, true)]
+        [InlineData(408, true)]
+        [InlineData(429, true)]
+        [InlineData(500, true)]
+        [InlineData(599, true)]
+        [InlineData(400, false)]
+        [InlineData(403, false)]
+        public async Task SendComposedEmail_SendHttpException_OnlyRetriesTransientStatus(int status, bool transient)
+        {
+            var email = new ComposedEmail(Guid.NewGuid(), "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain, []);
+            var networkError = new HttpRequestException("send failure", null, status < 0 ? null : (HttpStatusCode)status);
+            var sdk = new Mock<AcsEmailClient>();
+            sdk.Setup(c => c.SendAsync(WaitUntil.Started, It.IsAny<Azure.Communication.Email.EmailMessage>(), email.NotificationId, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(networkError);
+            var client = new EmailServiceClient(sdk.Object, new EmailServiceAdminSettings(), Mock.Of<IHttpClientFactory>(), Mock.Of<ILogger<EmailServiceClient>>());
+
+            if (transient)
+            {
+                var error = await Assert.ThrowsAsync<EmailSendNetworkException>(() => client.SendComposedEmail(email, TestContext.Current.CancellationToken));
+                Assert.Same(networkError, error.InnerException);
+                Assert.Contains(email.NotificationId.ToString(), error.Message);
+            }
+            else
+            {
+                var error = await Assert.ThrowsAsync<HttpRequestException>(() => client.SendComposedEmail(email, TestContext.Current.CancellationToken));
+                Assert.Same(networkError, error);
+            }
         }
 
         [Theory]
