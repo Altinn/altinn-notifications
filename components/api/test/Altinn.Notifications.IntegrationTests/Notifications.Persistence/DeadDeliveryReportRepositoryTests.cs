@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Altinn.Notifications.Core;
 using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Models;
@@ -233,7 +233,7 @@ public sealed class DeadDeliveryReportRepositoryTests : IAsyncLifetime
             SendResult = EmailNotificationResultType.Delivered
         };
 
-        var serializedEmailSendOperationResult = emailSendOperationResult.Serialize();
+        var serializedEmailSendOperationResult = JsonSerializer.Serialize(emailSendOperationResult, JsonSerializerOptionsProvider.Options);
 
         var report = new DeadDeliveryReport
         {

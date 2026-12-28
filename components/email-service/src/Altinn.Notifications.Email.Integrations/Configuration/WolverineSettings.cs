@@ -72,4 +72,9 @@ public class WolverineSettings : WolverineSettingsBase
     /// The mock email client publishes delivery reports to this queue, which are consumed by the Notifications API.
     /// </summary>
     public string EmailDeliveryReportQueueName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the maximum number of calls that can run concurrently.
+    /// </summary>
+    public int MaximumConcurrentCalls { get; set; } = 20;
 }

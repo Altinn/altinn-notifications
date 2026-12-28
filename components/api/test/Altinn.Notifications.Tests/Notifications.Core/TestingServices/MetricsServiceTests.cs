@@ -251,6 +251,8 @@ namespace Altinn.Notifications.Tests.Notifications.Core.TestingServices
                     Assert.Equal(ConvertedType.TIMESTAMP_MILLIS, columns[name].ConvertedType);
                 }
 
+                Assert.All(reader.Metadata.RowGroups.SelectMany(g => g.Columns), c => Assert.Equal(CompressionCodec.GZIP, c.MetaData!.Codec));
+
                 summary.FileStream.Position = 0;
                 IList<DailyEmailMetricsRecord> rows = (await ParquetSerializer.DeserializeAsync<DailyEmailMetricsRecord>(summary.FileStream, cancellationToken: TestContext.Current.CancellationToken)).Data;
                 DailyEmailMetricsRecord row = Assert.Single(rows);
@@ -312,6 +314,8 @@ namespace Altinn.Notifications.Tests.Notifications.Core.TestingServices
                     Assert.Equal(Parquet.Meta.Type.INT64, columns[name].Type);
                     Assert.Equal(ConvertedType.TIMESTAMP_MILLIS, columns[name].ConvertedType);
                 }
+
+                Assert.All(reader.Metadata.RowGroups.SelectMany(g => g.Columns), c => Assert.Equal(CompressionCodec.GZIP, c.MetaData!.Codec));
 
                 summary.FileStream.Position = 0;
                 IList<DailySmsMetricsRecord> rows = (await ParquetSerializer.DeserializeAsync<DailySmsMetricsRecord>(summary.FileStream, cancellationToken: TestContext.Current.CancellationToken)).Data;

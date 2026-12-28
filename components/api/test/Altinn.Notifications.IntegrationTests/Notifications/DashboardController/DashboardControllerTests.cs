@@ -1065,7 +1065,7 @@ public class DashboardControllerTests : IClassFixture<IntegrationTestWebApplicat
 
         await orderRepo.Create(order);
 
-        await smsRepo.AddNotification(
+        await PostgreUtil.InsertSmsNotification(
                 new SmsNotification
                 {
                     Id = Guid.NewGuid(),

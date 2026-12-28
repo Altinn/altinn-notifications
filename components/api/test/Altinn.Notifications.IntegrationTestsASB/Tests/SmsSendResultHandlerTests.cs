@@ -313,6 +313,7 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
 
         // Act
         await _fixture.DrainQueueAsync(queueName);
+        long minimumReportId = await PostgreUtil.GetMaxDeadDeliveryReportId(_fixture.PostgresConnectionString);
         await factory.SendToQueueAsync(queueName, command);
 
         // Assert - Dead delivery report saved with the correct reason
@@ -320,13 +321,11 @@ public class SmsSendResultHandlerTests(IntegrationTestApiAsbContainersFixture fi
         var deadReportFound = await WaitForUtils.WaitForAsync(
             async () =>
             {
-                deadReport = await PostgreUtil.GetLatestDeadDeliveryReportByReason(
+                deadReport = await PostgreUtil.GetLatestDeadDeliveryReportByReasonAfterId(
                     _fixture.PostgresConnectionString,
-                    "INVALID_NOTIFICATION_IDENTIFIER");
-                if (deadReport is not null)
-                {
-                    await PostgreUtil.DeleteDeadDeliveryReportById(_fixture.PostgresConnectionString, deadReport.Id);
-                }
+                    "INVALID_NOTIFICATION_IDENTIFIER",
+                    DeliveryReportChannel.LinkMobility,
+                    minimumReportId);
 
                 return deadReport is not null;
             },

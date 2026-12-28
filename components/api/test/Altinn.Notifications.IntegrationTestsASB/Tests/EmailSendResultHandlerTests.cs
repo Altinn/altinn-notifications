@@ -1,13 +1,9 @@
 using Altinn.Notifications.Core.Enums;
-using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
 using Altinn.Notifications.IntegrationTestsASB.Utils;
 using Altinn.Notifications.Shared.Commands;
-using Altinn.Notifications.Shared.TestInfrastructure.Infrastructure;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
-
-using Microsoft.Extensions.DependencyInjection;
 
 using Moq;
 
@@ -312,6 +308,7 @@ public class EmailSendResultHandlerTests(IntegrationTestApiAsbContainersFixture 
 
         // Act
         await _fixture.DrainQueueAsync(queueName);
+        long minimumReportId = await PostgreUtil.GetMaxDeadDeliveryReportId(_fixture.PostgresConnectionString);
         await factory.SendToQueueAsync(queueName, command);
 
         // Assert - Dead delivery report saved with the correct reason
@@ -319,13 +316,11 @@ public class EmailSendResultHandlerTests(IntegrationTestApiAsbContainersFixture 
         var deadReportFound = await WaitForUtils.WaitForAsync(
             async () =>
             {
-                deadReport = await PostgreUtil.GetLatestDeadDeliveryReportByReason(
+                deadReport = await PostgreUtil.GetLatestDeadDeliveryReportByReasonAfterId(
                     _fixture.PostgresConnectionString,
-                    "INVALID_NOTIFICATION_IDENTIFIER");
-                if (deadReport is not null)
-                {
-                    await PostgreUtil.DeleteDeadDeliveryReportById(_fixture.PostgresConnectionString, deadReport.Id);
-                }
+                    "INVALID_NOTIFICATION_IDENTIFIER",
+                    DeliveryReportChannel.AzureCommunicationServices,
+                    minimumReportId);
 
                 return deadReport is not null;
             },

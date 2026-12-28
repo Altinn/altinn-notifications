@@ -110,4 +110,9 @@ public class WolverineSettings : WolverineSettingsBase
     /// Target listener count for the email service rate limit queue across API pods when dynamic configuration is enabled; otherwise per pod.
     /// </summary>
     public int EmailServiceRateLimitListenerCount { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets the maximum number of calls that can run concurrently.
+    /// </summary>
+    public int MaximumConcurrentCalls { get; set; } = 20;
 }

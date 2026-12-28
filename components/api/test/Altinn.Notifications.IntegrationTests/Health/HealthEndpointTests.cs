@@ -1,5 +1,6 @@
 using System.Net;
 
+using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Shared.Health;
 
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,6 +15,7 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Health;
 
+[Collection(GlobalStateSerialCollection.Name)]
 public class HealthEndpointTests(IntegrationTestWebApplicationFactory<Program> factory) : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
 {
     private readonly IntegrationTestWebApplicationFactory<Program> _factory = factory;

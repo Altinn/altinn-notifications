@@ -446,13 +446,14 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
         var afterSend = DateTime.UtcNow;
 
         // Wait for all retries to exhaust and the dead delivery report to be written
+        DeadDeliveryReportRow? deadReport = null;
         var deadReportFound = await WaitForUtils.WaitForAsync(
             async () =>
             {
-                var row = await PostgreUtil.GetDeadDeliveryReportByMessageId(
+                deadReport = await PostgreUtil.GetDeadDeliveryReportByMessageId(
                     _fixture.PostgresConnectionString,
                     unmatchedOperationId);
-                return row is not null;
+                return deadReport is not null;
             },
             maxAttempts: 40,
             delayMs: 500,
@@ -462,7 +463,7 @@ public class EmailDeliveryReportHandlerTests(IntegrationTestApiAsbContainersFixt
 
         var timestamps = await PostgreUtil.GetDeadDeliveryReportTimestampsAsync(
             _fixture.PostgresConnectionString,
-            unmatchedOperationId);
+            deadReport!.Id);
 
         Assert.NotNull(timestamps);
 

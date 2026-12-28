@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -48,10 +48,10 @@ public sealed class PostTests : IClassFixture<IntegrationTestWebApplicationFacto
             Subject = "email-subject"
         };
 
-        _serializedOrderRequestExt = orderRequestExt.Serialize();
+        _serializedOrderRequestExt = JsonSerializer.Serialize(orderRequestExt);
         orderRequestExt.SendersReference = null;
 
-        _serializedOrderRequestWithoutSendersRefExt = orderRequestExt.Serialize();
+        _serializedOrderRequestWithoutSendersRefExt = JsonSerializer.Serialize(orderRequestExt);
     }
 
     [Fact]

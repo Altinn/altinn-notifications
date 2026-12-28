@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.Persistence
 {
+    [Collection(GlobalStateSerialCollection.Name)]
     public sealed class MetricsServiceTests : IAsyncLifetime
     {
         private readonly List<Guid> _orderIdsToDelete;
@@ -68,6 +69,7 @@ namespace Altinn.Notifications.IntegrationTests.Notifications.Persistence
             (NotificationOrder smsOrder, _) = await PostgreUtil.PopulateDBWithOrderAndSmsNotification(resultType: SmsNotificationResultType.Delivered);
 
             _orderIdsToDelete.Add(smsOrder.Id);
+            await PostgreUtil.RefreshMaterializedViews();
 
             // Act
             var actual = await service.GetDailySmsMetrics(TestContext.Current.CancellationToken);

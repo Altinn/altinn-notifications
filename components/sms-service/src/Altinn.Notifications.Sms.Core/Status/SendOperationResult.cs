@@ -1,20 +1,10 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
-
-namespace Altinn.Notifications.Sms.Core.Status;
+﻿namespace Altinn.Notifications.Sms.Core.Status;
 
 /// <summary>
 /// A class representing a send operation update object
 /// </summary>
 public class SendOperationResult
 {
-    private static readonly JsonSerializerOptions _serializerOptions = new JsonSerializerOptions()
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() }
-    };
-
     /// <summary>
     /// The notification id
     /// </summary>
@@ -34,12 +24,4 @@ public class SendOperationResult
     /// The raw delivery report payload received from the SMS gateway.
     /// </summary>
     public string? DeliveryReport { get; set; }
-
-    /// <summary>
-    /// Json serializes the <see cref="SendOperationResult"/>
-    /// </summary>
-    public string Serialize()
-    {
-        return JsonSerializer.Serialize(this, _serializerOptions);
-    }
 }

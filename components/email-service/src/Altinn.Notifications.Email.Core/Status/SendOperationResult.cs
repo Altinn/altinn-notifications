@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace Altinn.Notifications.Email.Core.Status
 {
@@ -8,13 +7,6 @@ namespace Altinn.Notifications.Email.Core.Status
     /// </summary>
     public class SendOperationResult
     {
-        private static readonly JsonSerializerOptions _serializerOptions = new JsonSerializerOptions
-        {
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            Converters = { new JsonStringEnumConverter() }
-        };
-
         /// <summary>
         /// The notification id
         /// </summary>
@@ -35,13 +27,5 @@ namespace Altinn.Notifications.Email.Core.Status
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? TotalAttachmentSizeBytes { get; set; }
-
-        /// <summary>
-        /// Json serializes the <see cref="SendOperationResult"/>
-        /// </summary>
-        public string Serialize()
-        {
-            return JsonSerializer.Serialize(this, _serializerOptions);
-        }
     }
 }
