@@ -12,7 +12,6 @@ using Altinn.Notifications.Email.Integrations.Configuration;
 
 using Azure;
 using Azure.Communication.Email;
-using Azure.Core;
 
 using Microsoft.Extensions.Logging;
 
@@ -34,24 +33,6 @@ public class EmailServiceClient : IEmailServiceClient
     /// Initializes a new instance of the <see cref="EmailServiceClient"/> class.
     /// </summary>
     public EmailServiceClient(
-        CommunicationServicesSettings communicationServicesSettings,
-        EmailServiceAdminSettings emailServiceAdminSettings,
-        IHttpClientFactory httpClientFactory,
-        ILogger<EmailServiceClient> logger)
-    {
-        _logger = logger;
-        _httpClientFactory = httpClientFactory;
-        _emailServiceAdminSettings = emailServiceAdminSettings;
-
-        var emailClientOptions = new EmailClientOptions();
-        emailClientOptions.AddPolicy(new TooManyRequestsPolicy(), HttpPipelinePosition.PerRetry);
-        _emailClient = new EmailClient(communicationServicesSettings.ConnectionString, emailClientOptions);
-    }
-
-    /// <summary>
-    /// Initializes a client with an existing ACS email client.
-    /// </summary>
-    internal EmailServiceClient(
         EmailClient emailClient,
         EmailServiceAdminSettings emailServiceAdminSettings,
         IHttpClientFactory httpClientFactory,

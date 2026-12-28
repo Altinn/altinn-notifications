@@ -36,11 +36,6 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         public void GetDelayFromString_ExtractsSecondsFromMessage_FallsBackToConfiguredDelayWhenAbsent(string input, int expectedDelay)
         {
             // Arrange
-            var communicationServicesSettings = new CommunicationServicesSettings
-            {
-                ConnectionString = "endpoint=https://test.communication.azure.com/;accesskey=testkey"
-            };
-
             var emailServiceAdminSettings = new EmailServiceAdminSettings
             {
                 IntermittentErrorDelay = 60
@@ -48,7 +43,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
 
             var loggerMock = new Mock<ILogger<EmailServiceClient>>();
             var httpClientFactoryMock = new Mock<IHttpClientFactory>();
-            var client = new EmailServiceClient(communicationServicesSettings, emailServiceAdminSettings, httpClientFactoryMock.Object, loggerMock.Object);
+            var client = new EmailServiceClient(Mock.Of<AcsEmailClient>(), emailServiceAdminSettings, httpClientFactoryMock.Object, loggerMock.Object);
 
             // Act
             var result = client.GetDelayFromString(input);
@@ -64,17 +59,13 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         public void GetUnknownErrorDelay_ReturnsConfiguredIntermittentErrorDelay(int configuredDelay)
         {
             // Arrange
-            var communicationServicesSettings = new CommunicationServicesSettings
-            {
-                ConnectionString = "endpoint=https://test.communication.azure.com/;accesskey=testkey"
-            };
             var emailServiceAdminSettings = new EmailServiceAdminSettings
             {
                 IntermittentErrorDelay = configuredDelay
             };
             var loggerMock = new Mock<ILogger<EmailServiceClient>>();
             var httpClientFactoryMock = new Mock<System.Net.Http.IHttpClientFactory>();
-            var client = new EmailServiceClient(communicationServicesSettings, emailServiceAdminSettings, httpClientFactoryMock.Object, loggerMock.Object);
+            var client = new EmailServiceClient(Mock.Of<AcsEmailClient>(), emailServiceAdminSettings, httpClientFactoryMock.Object, loggerMock.Object);
 
             // Act
             var result = client.GetUnknownErrorDelay();
@@ -169,8 +160,10 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             results.VerifyNoOtherCalls();
         }
 
-        [Fact]
-        public async Task SendEmail_OperationIdAlreadyExists_SchedulesStatusCheckWithoutRetry()
+        [Theory]
+        [InlineData(HttpStatusCode.BadRequest)]
+        [InlineData(HttpStatusCode.Conflict)]
+        public async Task SendEmail_OperationIdAlreadyExists_SchedulesStatusCheckWithoutRetry(HttpStatusCode statusCode)
         {
             Guid notificationId = Guid.NewGuid();
             int requests = 0;
@@ -181,7 +174,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
                 {
                     requests++;
                     operationIdHeader = request.Headers.GetValues("Operation-Id").Single();
-                    return AcsConflict("OperationIdAlreadyExists");
+                    return AcsError(statusCode, "OperationIdAlreadyExists");
                 },
                 logger.Object);
             var checks = new Mock<IEmailStatusCheckDispatcher>();
@@ -195,10 +188,12 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             Assert.Equal(1, requests);
             Assert.Equal(notificationId.ToString(), operationIdHeader);
             checks.Verify(c => c.DispatchAsync(notificationId, null), Times.Once);
+            checks.VerifyNoOtherCalls();
             results.VerifyNoOtherCalls();
             rateLimits.VerifyNoOtherCalls();
             var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Warning);
             var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
+            Assert.Equal((int)statusCode, exception.Status);
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
             var state = Assert.IsType<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2], exactMatch: false);
             Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
@@ -237,16 +232,18 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         }
 
         [Theory]
-        [InlineData("OtherConflict")]
-        [InlineData("operationidalreadyexists")]
-        public async Task SendEmail_OtherConflict_RemainsFailure(string errorCode)
+        [InlineData(HttpStatusCode.BadRequest, "OtherConflict")]
+        [InlineData(HttpStatusCode.BadRequest, "operationidalreadyexists")]
+        [InlineData(HttpStatusCode.Conflict, "OtherConflict")]
+        [InlineData(HttpStatusCode.Conflict, "operationidalreadyexists")]
+        public async Task SendEmail_OtherAcsError_RemainsFailure(HttpStatusCode statusCode, string errorCode)
         {
             int requests = 0;
             EmailServiceClient client = BuildClientWithAcsResponse(
                 _ =>
                 {
                     requests++;
-                    return AcsConflict(errorCode);
+                    return AcsError(statusCode, errorCode);
                 },
                 Mock.Of<ILogger<EmailServiceClient>>());
             var email = new global::Altinn.Notifications.Email.Core.Sending.Email(Guid.NewGuid(), "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain);
@@ -259,9 +256,11 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         }
 
         [Theory]
-        [InlineData(false, 0L)]
-        [InlineData(true, 5L)]
-        public async Task SendComposedEmail_SchedulingFailsThenOperationAlreadyExists_ResumesStatusCheck(bool hasAttachment, long expectedSize)
+        [InlineData(false, 0L, HttpStatusCode.BadRequest)]
+        [InlineData(true, 5L, HttpStatusCode.BadRequest)]
+        [InlineData(false, 0L, HttpStatusCode.Conflict)]
+        [InlineData(true, 5L, HttpStatusCode.Conflict)]
+        public async Task SendComposedEmail_SchedulingFailsThenOperationAlreadyExists_ResumesStatusCheck(bool hasAttachment, long expectedSize, HttpStatusCode statusCode)
         {
             Guid notificationId = Guid.NewGuid();
             int requests = 0;
@@ -294,7 +293,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
                         return response;
                     }
 
-                    return AcsConflict("OperationIdAlreadyExists");
+                    return AcsError(statusCode, "OperationIdAlreadyExists");
                 },
                 logger.Object,
                 blobFactory.Object);
@@ -316,10 +315,12 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             Assert.Equal(2, requests);
             Assert.Equal(hasAttachment ? 2 : 0, downloads);
             checks.Verify(c => c.DispatchAsync(notificationId, expectedSize), Times.Exactly(2));
+            checks.VerifyNoOtherCalls();
             results.VerifyNoOtherCalls();
             rateLimits.VerifyNoOtherCalls();
             var log = Assert.Single(logger.Invocations, i => i.Arguments[0] is LogLevel.Warning);
             var exception = Assert.IsType<RequestFailedException>(log.Arguments[3]);
+            Assert.Equal((int)statusCode, exception.Status);
             Assert.Equal("OperationIdAlreadyExists", exception.ErrorCode);
             var state = Assert.IsType<IReadOnlyList<KeyValuePair<string, object?>>>(log.Arguments[2], exactMatch: false);
             Assert.Contains(state, item => item.Key == "NotificationId" && Equals(item.Value, notificationId));
@@ -637,11 +638,13 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         }
 
         [Theory]
-        [InlineData("OtherConflict")]
-        [InlineData("operationidalreadyexists")]
-        public async Task SendComposedEmail_OtherConflict_RemainsFailure(string errorCode)
+        [InlineData(HttpStatusCode.BadRequest, "OtherConflict")]
+        [InlineData(HttpStatusCode.BadRequest, "operationidalreadyexists")]
+        [InlineData(HttpStatusCode.Conflict, "OtherConflict")]
+        [InlineData(HttpStatusCode.Conflict, "operationidalreadyexists")]
+        public async Task SendComposedEmail_OtherAcsError_RemainsFailure(HttpStatusCode statusCode, string errorCode)
         {
-            var client = BuildClientWithAcsResponse(_ => AcsConflict(errorCode), Mock.Of<ILogger<EmailServiceClient>>());
+            var client = BuildClientWithAcsResponse(_ => AcsError(statusCode, errorCode), Mock.Of<ILogger<EmailServiceClient>>());
             var email = new ComposedEmail(Guid.NewGuid(), "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain, []);
 
             var result = await client.SendComposedEmail(email, TestContext.Current.CancellationToken);
@@ -822,11 +825,14 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
             Content = new StringContent($"{{\"id\":\"{id}\",\"status\":\"{status}\"}}", Encoding.UTF8, "application/json")
         };
 
-        private static HttpResponseMessage AcsConflict(string code)
+        private static HttpResponseMessage AcsError(HttpStatusCode statusCode, string code)
         {
-            return new HttpResponseMessage(HttpStatusCode.Conflict)
+            string message = code == "OperationIdAlreadyExists"
+                ? "This request is invalid since the given operationId already exists"
+                : "ACS error";
+            return new HttpResponseMessage(statusCode)
             {
-                Content = new StringContent($"{{\"error\":{{\"code\":\"{code}\",\"message\":\"Operation conflict\"}}}}", Encoding.UTF8, "application/json")
+                Content = new StringContent($"{{\"error\":{{\"code\":\"{code}\",\"message\":\"{message}\"}}}}", Encoding.UTF8, "application/json")
             };
         }
 
