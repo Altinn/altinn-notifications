@@ -23,14 +23,14 @@ public static class ServiceCollectionExtensions
     /// <returns>The given service collection.</returns>
     public static IServiceCollection AddIntegrationServices(this IServiceCollection services, IConfiguration config)
     {
-        CommunicationServicesSettings communicationServicesSettings = config!.GetSection(nameof(CommunicationServicesSettings)).Get<CommunicationServicesSettings>()!;
+        CommunicationServicesSettings communicationServicesSettings = config.GetSection(nameof(CommunicationServicesSettings)).Get<CommunicationServicesSettings>()!;
 
         if (communicationServicesSettings == null)
         {
             throw new ArgumentNullException(nameof(config), "Required communication services settings are missing from application configuration");
         }
 
-        EmailServiceAdminSettings emailServiceAdminSettings = config!.GetSection(nameof(EmailServiceAdminSettings)).Get<EmailServiceAdminSettings>()!;
+        EmailServiceAdminSettings emailServiceAdminSettings = config.GetSection(nameof(EmailServiceAdminSettings)).Get<EmailServiceAdminSettings>()!;
 
         if (emailServiceAdminSettings == null)
         {
