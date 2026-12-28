@@ -945,17 +945,9 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
     [InlineData("Failed", "New", false, "Failed")]
     public async Task UpdateEmailNotification_NewStatusRetainsIntermediatePrecedence(string existingStatus, string incomingStatus, bool expectedUpdated, string expectedStatus)
     {
-        Guid orderId = await PostgreUtil.PopulateDBWithEmailOrderAndReturnId();
-        _orderIdsToDelete.Add(orderId);
-        Guid notificationId = Guid.NewGuid();
-        var notification = new EmailNotification
-        {
-            OrderId = orderId,
-            Id = notificationId,
-            RequestedSendTime = DateTime.UtcNow,
-            Recipient = new() { ToAddress = "test@example.com" }
-        };
-        await GetRepository().AddNotification(notification, DateTime.UtcNow.AddHours(1));
+        (NotificationOrder order, EmailNotification notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
+        _orderIdsToDelete.Add(order.Id);
+        Guid notificationId = notification.Id;
 
         await using var connection = await ServiceUtil.GetSharedDataSource().OpenConnectionAsync(TestContext.Current.CancellationToken);
         await using (var setup = new NpgsqlCommand("UPDATE notifications.emailnotifications SET result = $1::emailnotificationresulttype WHERE alternateid = $2", connection))
@@ -992,25 +984,17 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
     [InlineData(false, true, false, true)]
     public async Task UpdateEmailNotification_MetadataRespectsExpiryAndNullInputs(bool expired, bool hasExistingReport, bool nullReport, bool nullSize)
     {
-        Guid orderId = await PostgreUtil.PopulateDBWithEmailOrderAndReturnId();
-        _orderIdsToDelete.Add(orderId);
-        var repo = GetRepository();
-        Guid notificationId = Guid.NewGuid();
-        var notification = new EmailNotification
-        {
-            OrderId = orderId,
-            Id = notificationId,
-            RequestedSendTime = DateTime.UtcNow,
-            Recipient = new() { ToAddress = "test@example.com" }
-        };
-        await repo.AddNotification(notification, DateTime.UtcNow.AddHours(expired ? -1 : 1));
+        (NotificationOrder order, EmailNotification notification) = await PostgreUtil.PopulateDBWithOrderAndEmailNotification();
+        _orderIdsToDelete.Add(order.Id);
+        Guid notificationId = notification.Id;
 
         await using var connection = await ServiceUtil.GetSharedDataSource().OpenConnectionAsync(TestContext.Current.CancellationToken);
-        await using (var setup = new NpgsqlCommand("UPDATE notifications.emailnotifications SET operationid = $1, deliveryreport = $2, total_attachment_size_bytes = 77, resulttime = '2020-01-01T00:00:00Z' WHERE alternateid = $3", connection))
+        await using (var setup = new NpgsqlCommand("UPDATE notifications.emailnotifications SET operationid = $1, deliveryreport = $2, total_attachment_size_bytes = 77, resulttime = '2020-01-01T00:00:00Z', expirytime = $4 WHERE alternateid = $3", connection))
         {
             setup.Parameters.AddWithValue(NpgsqlDbType.Text, "original-operation");
             setup.Parameters.AddWithValue(NpgsqlDbType.Jsonb, hasExistingReport ? "{\"status\":\"original\"}" : DBNull.Value);
             setup.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
+            setup.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, DateTime.UtcNow.AddHours(expired ? -1 : 1));
             Assert.Equal(1, await setup.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         }
 
