@@ -3015,8 +3015,14 @@ BEGIN
             THEN COALESCE(_operationid, e.operationid)
             ELSE e.operationid
         END,
-        deliveryreport = COALESCE(_deliveryreport, e.deliveryreport),
-        total_attachment_size_bytes = COALESCE(_total_attachment_size_bytes, e.total_attachment_size_bytes)
+        deliveryreport = CASE
+            WHEN NOT target.expired THEN COALESCE(_deliveryreport, e.deliveryreport)
+            ELSE e.deliveryreport
+        END,
+        total_attachment_size_bytes = CASE
+            WHEN NOT target.expired THEN COALESCE(_total_attachment_size_bytes, e.total_attachment_size_bytes)
+            ELSE e.total_attachment_size_bytes
+        END
     FROM target
     WHERE e._id = target._id
     RETURNING e.alternateid, target.update_status, target.expired;
@@ -3041,7 +3047,7 @@ COMMENT ON FUNCTION notifications.updateemailnotification_v4 IS
 and total_attachment_size_bytes by alternateid or operationid, with expiry validation.
 A delivery report takes precedence over a later status update without a report.
 An intermediate status cannot replace an existing final result.
-Non-null delivery reports and attachment sizes are stored regardless of expiry; null preserves the existing value.
+Non-null delivery reports and attachment sizes are stored only before expiry; null preserves the existing value.
 
 Return values:
 - alternateid: UUID of the notification (NULL if not found)
