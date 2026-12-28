@@ -941,6 +941,47 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("New", "Succeeded", true, "Succeeded")]
+    [InlineData("Failed", "New", false, "Failed")]
+    public async Task UpdateEmailNotification_NewStatusRetainsIntermediatePrecedence(string existingStatus, string incomingStatus, bool expectedUpdated, string expectedStatus)
+    {
+        Guid orderId = await PostgreUtil.PopulateDBWithEmailOrderAndReturnId();
+        _orderIdsToDelete.Add(orderId);
+        Guid notificationId = Guid.NewGuid();
+        var notification = new EmailNotification
+        {
+            OrderId = orderId,
+            Id = notificationId,
+            RequestedSendTime = DateTime.UtcNow,
+            Recipient = new() { ToAddress = "test@example.com" }
+        };
+        await GetRepository().AddNotification(notification, DateTime.UtcNow.AddHours(1));
+
+        await using var connection = await ServiceUtil.GetSharedDataSource().OpenConnectionAsync(TestContext.Current.CancellationToken);
+        await using (var setup = new NpgsqlCommand("UPDATE notifications.emailnotifications SET result = $1::emailnotificationresulttype WHERE alternateid = $2", connection))
+        {
+            setup.Parameters.AddWithValue(NpgsqlDbType.Text, existingStatus);
+            setup.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
+            Assert.Equal(1, await setup.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        }
+
+        await using (var update = new NpgsqlCommand("SELECT was_updated, is_expired FROM notifications.updateemailnotification_v4($1, NULL, $2, NULL, NULL)", connection))
+        {
+            update.Parameters.AddWithValue(NpgsqlDbType.Text, incomingStatus);
+            update.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
+            await using var reader = await update.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+            Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(expectedUpdated, reader.GetBoolean(0));
+            Assert.False(reader.GetBoolean(1));
+            Assert.False(await reader.ReadAsync(TestContext.Current.CancellationToken));
+        }
+
+        await using var query = new NpgsqlCommand("SELECT result::text FROM notifications.emailnotifications WHERE alternateid = $1", connection);
+        query.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
+        Assert.Equal(expectedStatus, await query.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
     [InlineData(true, false, false, false)]
     [InlineData(true, true, false, false)]
     [InlineData(false, false, false, false)]

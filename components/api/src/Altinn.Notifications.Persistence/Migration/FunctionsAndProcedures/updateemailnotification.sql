@@ -28,8 +28,8 @@ BEGIN
             e.expirytime > v_now AND NOT (
                 _deliveryreport IS NULL AND (
                     e.deliveryreport IS NOT NULL OR (
-                        _result IN ('New', 'Sending', 'Retrying', 'Succeeded', 'Failed_TransientError')
-                        AND e.result NOT IN ('New', 'Sending', 'Retrying', 'Succeeded', 'Failed_TransientError')
+                        _result IN ('New', 'Sending', 'Retrying', 'Succeeded')
+                        AND e.result NOT IN ('New', 'Sending', 'Retrying', 'Succeeded')
                     )
                 )
             ) AS update_status,
