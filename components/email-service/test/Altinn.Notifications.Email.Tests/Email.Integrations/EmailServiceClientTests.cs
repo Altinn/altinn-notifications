@@ -90,10 +90,12 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         [InlineData(504, EmailSendResult.Failed_TransientError)] // Gateway Timeout
         [InlineData(599, EmailSendResult.Failed_TransientError)] // Edge case - highest 5xx
         [InlineData(0, EmailSendResult.Failed_TransientError)] // Status 0 - network/no response
+        [InlineData(408, EmailSendResult.Failed_TransientError)]
+        [InlineData(429, EmailSendResult.Failed_TransientError)]
         [InlineData(413, EmailSendResult.Failed_PayloadTooLarge)] // Payload Too Large - attachment size exceeds ACS limit
         [InlineData(400, EmailSendResult.Failed)] // Bad Request - not transient
         [InlineData(404, EmailSendResult.Failed)] // Not Found - not transient
-        [InlineData(429, EmailSendResult.Failed)] // Too Many Requests - handled separately by error code, not status
+        [InlineData(600, EmailSendResult.Failed)]
         public void GetEmailSendResult_ClassifiesAcsStatusCodesAsExpectedSendResults(int statusCode, EmailSendResult expectedResult)
         {
             // Arrange
@@ -104,6 +106,67 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
 
             // Assert
             Assert.Equal(expectedResult, result);
+        }
+
+        [Theory]
+        [InlineData(400, ErrorTypes.ExcessiveCallVolumeErrorCode, "error", EmailSendResult.Failed_TransientError)]
+        [InlineData(503, ErrorTypes.RecipientsSuppressedErrorCode, "error", EmailSendResult.Failed_SupressedRecipient)]
+        [InlineData(503, null, ErrorTypes.InvalidEmailFormatErrorMessage, EmailSendResult.Failed_InvalidEmailFormat)]
+        [InlineData(413, ErrorTypes.ExcessiveCallVolumeErrorCode, "error", EmailSendResult.Failed_TransientError)]
+        public void GetEmailSendResult_PreservesSpecificErrorPrecedence(int statusCode, string? errorCode, string message, EmailSendResult expectedResult)
+        {
+            var exception = new RequestFailedException(statusCode, message, errorCode, null);
+
+            Assert.Equal(expectedResult, EmailServiceClient.GetEmailSendResult(exception));
+        }
+
+        [Theory]
+        [InlineData(408, false)]
+        [InlineData(429, false)]
+        [InlineData(408, true)]
+        [InlineData(429, true)]
+        public async Task SendEmail_TransientAcsResponse_DispatchesFailureAndResourceLimit(int statusCode, bool composed)
+        {
+            int requests = 0;
+            var client = BuildClientWithAcsResponse(
+                request =>
+                {
+                    Assert.Equal(HttpMethod.Post, request.Method);
+                    requests++;
+                    return new HttpResponseMessage((HttpStatusCode)statusCode);
+                },
+                Mock.Of<ILogger<EmailServiceClient>>());
+            var checks = new Mock<IEmailStatusCheckDispatcher>();
+            var results = new Mock<IEmailSendResultDispatcher>();
+            var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();
+            var service = new SendingService(Mock.Of<ILogger<SendingService>>(), client, checks.Object, results.Object, rateLimits.Object);
+            Guid notificationId = Guid.NewGuid();
+            var start = DateTime.UtcNow;
+
+            if (composed)
+            {
+                var email = new ComposedEmail(notificationId, "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain, []);
+                await service.SendComposedAsync(email, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                var email = new global::Altinn.Notifications.Email.Core.Sending.Email(notificationId, "subject", "body", "from@example.com", "to@example.com", EmailContentType.Plain);
+                await service.SendAsync(email, TestContext.Current.CancellationToken);
+            }
+
+            var end = DateTime.UtcNow;
+            Assert.Equal(1, requests);
+            checks.VerifyNoOtherCalls();
+            results.Verify(
+                d => d.DispatchAsync(It.Is<SendOperationResult>(result =>
+                    result.NotificationId == notificationId && result.SendResult == EmailSendResult.Failed_TransientError)),
+                Times.Once);
+            var invocation = Assert.Single(rateLimits.Invocations);
+            var update = Assert.IsType<GenericServiceUpdate>(invocation.Arguments[0]);
+            Assert.Equal(AltinnServiceUpdateSchema.ResourceLimitExceeded, update.Schema);
+            using var data = JsonDocument.Parse(update.Data);
+            Assert.InRange(data.RootElement.GetProperty("resetTime").GetDateTime(), start.AddSeconds(60), end.AddSeconds(60));
+            results.VerifyNoOtherCalls();
         }
 
         [Fact]
@@ -452,13 +515,14 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
         }
 
         [Theory]
-        [InlineData(408, 60)]
-        [InlineData(429, 17)]
-        [InlineData(500, 60)]
-        [InlineData(503, 60)]
-        [InlineData(0, 60)]
-        [InlineData(-1, 60)]
-        public async Task SendComposedEmail_TransientOperationLookupFailure_DispatchesFailureAndResourceLimit(int statusCode, int expectedDelay)
+        [InlineData(408, 60, true)]
+        [InlineData(429, 17, true)]
+        [InlineData(429, 60, false)]
+        [InlineData(500, 60, true)]
+        [InlineData(503, 60, true)]
+        [InlineData(0, 60, true)]
+        [InlineData(-1, 60, true)]
+        public async Task SendComposedEmail_TransientOperationLookupFailure_DispatchesFailureAndResourceLimit(int statusCode, int expectedDelay, bool useThrottlePolicy)
         {
             int requests = 0;
             var blobFactory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
@@ -488,7 +552,7 @@ namespace Altinn.Notifications.Email.Tests.Email.Integrations
                 },
                 logger.Object,
                 blobFactory.Object,
-                useThrottlePolicy: true);
+                useThrottlePolicy);
             var checks = new Mock<IEmailStatusCheckDispatcher>();
             var results = new Mock<IEmailSendResultDispatcher>();
             var rateLimits = new Mock<IEmailServiceRateLimitDispatcher>();

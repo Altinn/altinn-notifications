@@ -86,7 +86,7 @@ public class EmailServiceClient : IEmailServiceClient
 
             return email.NotificationId;
         }
-        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientHttpStatus((int)e.StatusCode.Value))
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientStatus((int)e.StatusCode.Value))
         {
             throw new EmailSendNetworkException(email.NotificationId, e);
         }
@@ -123,7 +123,7 @@ public class EmailServiceClient : IEmailServiceClient
                 return new ComposedEmailSendResult { AlternateId = email.NotificationId };
             }
         }
-        catch (RequestFailedException e) when (IsTransientLookupFailure(e))
+        catch (RequestFailedException e) when (IsTransientFailure(e))
         {
             _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Transient error checking ACS operation for NotificationId {NotificationId}", email.NotificationId);
             return new EmailClientErrorResponse
@@ -132,7 +132,7 @@ public class EmailServiceClient : IEmailServiceClient
                 IntermittentErrorDelay = GetDelayFromString(e.Message)
             };
         }
-        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientHttpStatus((int)e.StatusCode.Value))
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientStatus((int)e.StatusCode.Value))
         {
             _logger.LogError(e, "// EmailServiceClient // SendComposedEmail // Network error checking ACS operation for NotificationId {NotificationId}", email.NotificationId);
             return new EmailClientErrorResponse
@@ -156,7 +156,7 @@ public class EmailServiceClient : IEmailServiceClient
                 TotalAttachmentSizeBytes = totalAttachmentSizeBytes
             };
         }
-        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientHttpStatus((int)e.StatusCode.Value))
+        catch (HttpRequestException e) when (e.StatusCode is null || IsTransientStatus((int)e.StatusCode.Value))
         {
             throw new EmailSendNetworkException(email.NotificationId, e);
         }
@@ -205,18 +205,18 @@ public class EmailServiceClient : IEmailServiceClient
             // The SDK throws for a completed failed or canceled operation, even when the lookup returned 200.
             return true;
         }
-        catch (RequestFailedException e) when (!IsTransientLookupFailure(e))
+        catch (RequestFailedException e) when (!IsTransientFailure(e))
         {
             throw new RequestFailedException(e.Status, $"Could not check ACS operation for NotificationId {notificationId}.", e.ErrorCode, e);
         }
     }
 
-    private static bool IsTransientLookupFailure(RequestFailedException e)
+    private static bool IsTransientFailure(RequestFailedException e)
     {
-        return IsTransientHttpStatus(e.Status) || e.ErrorCode == ErrorTypes.ExcessiveCallVolumeErrorCode;
+        return IsTransientStatus(e.Status) || e.ErrorCode == ErrorTypes.ExcessiveCallVolumeErrorCode;
     }
 
-    private static bool IsTransientHttpStatus(int status)
+    private static bool IsTransientStatus(int status)
     {
         return status == 0 || status == (int)HttpStatusCode.RequestTimeout || status == (int)HttpStatusCode.TooManyRequests ||
             (status >= 500 && status < 600);
@@ -322,9 +322,8 @@ public class EmailServiceClient : IEmailServiceClient
         {
             emailSendResult = Core.Status.EmailSendResult.Failed_PayloadTooLarge;
         }
-        else if ((e.Status >= 500 && e.Status < 600) || e.Status == 0)
+        else if (IsTransientFailure(e))
         {
-            // Handle all 5xx errors and status 0 (network/no response) as transient errors
             emailSendResult = Core.Status.EmailSendResult.Failed_TransientError;
         }
         else
