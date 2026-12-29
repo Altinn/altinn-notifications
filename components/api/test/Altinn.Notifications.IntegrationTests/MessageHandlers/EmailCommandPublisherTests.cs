@@ -4,7 +4,6 @@ using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Integrations;
 using Altinn.Notifications.Core.Models;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.Exceptions;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
@@ -15,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using Xunit;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.IntegrationTests.MessageHandlers;
 
 /// <summary>
 /// Integration tests for <see cref="IEmailCommandPublisher"/> and its implementation.

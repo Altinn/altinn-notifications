@@ -21,11 +21,12 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.TestingControllers;
 
-public class OrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class OrdersControllerTests
 {
     private const string _basePath = "/notifications/api/v1/orders";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
     private readonly NotificationOrder _order;
     private readonly NotificationOrderWithStatus _orderWithStatus;
     private readonly NotificationOrderRequestResponse _requestResponse;
@@ -33,9 +34,9 @@ public class OrdersControllerTests : IClassFixture<IntegrationTestWebApplication
     private readonly JsonSerializerOptions _options;
     private readonly Guid _orderId = Guid.NewGuid();
 
-    public OrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public OrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
 
         _order = new(
             _orderId,

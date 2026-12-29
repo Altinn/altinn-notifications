@@ -340,7 +340,7 @@ Each service has a **Run tests** action. It runs `dotnet test` on that component
 * The test resource is hidden until its first run. After that it shows up under the service with its own log.
 * The state shows **Passed** (green) or **Failed** (red) based on the exit code.
 * The API's integration tests use the same `notificationsdb` as the running `api`. Stop `api` before running `api-tests`, or the API's background jobs can change test data while the tests run.
-* The `*IntegrationTestsASB` projects use Testcontainers, which needs access to Podman (for example `DOCKER_HOST` pointing to the Podman socket).
+* The `*IntegrationTests` projects use Testcontainers, which needs access to Podman (for example `DOCKER_HOST` pointing to the Podman socket).
 
 ### Change alert
 
