@@ -1,6 +1,12 @@
+using Altinn.Notifications.Email.Core.Exceptions;
 using Altinn.Notifications.Email.Core.Sending;
 using Altinn.Notifications.Email.IntegrationTestsASB.Infrastructure;
 using Altinn.Notifications.Shared.Commands;
+using Altinn.Notifications.Shared.TestInfrastructure.Utils;
+
+using Azure;
+
+using Moq;
 
 using Xunit;
 
@@ -127,9 +133,61 @@ public class SendComposedEmailCommandHandlerTests(IntegrationTestEmailContainers
 
         // Assert
         Assert.NotNull(capturedEmail);
-        Assert.Single(capturedEmail.Attachments);
-        Assert.Equal(attachment.SasUrl, capturedEmail.Attachments[0].SasUrl);
-        Assert.Equal(attachment.Filename, capturedEmail.Attachments[0].Filename);
-        Assert.Equal(attachment.MimeType, capturedEmail.Attachments[0].MimeType);
+        var capturedAttachment = Assert.Single(capturedEmail.Attachments);
+        Assert.Equal(attachment.SasUrl, capturedAttachment.SasUrl);
+        Assert.Equal(attachment.Filename, capturedAttachment.Filename);
+        Assert.Equal(attachment.MimeType, capturedAttachment.MimeType);
+    }
+
+    [Fact]
+    public async Task HandleAsync_SendNetworkFailure_RetriesAndSucceeds()
+    {
+        var command = ValidCommand();
+        int attempts = 0;
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new Mock<ISendingService>();
+        service.Setup(s => s.SendComposedAsync(It.IsAny<ComposedEmail>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                if (Interlocked.Increment(ref attempts) == 1)
+                {
+                    throw new EmailSendNetworkException(command.NotificationId, new HttpRequestException("network error"));
+                }
+
+                completed.TrySetResult();
+                return Task.CompletedTask;
+            });
+        _fixture.ResetInstalledMocks();
+        _fixture.InstallService(service.Object);
+        string queueName = _fixture.WebHost.WolverineSettings!.ComposedEmailSendQueueName;
+        await _fixture.DrainQueueAsync(queueName);
+
+        await _fixture.WebHost.SendToEndpointAsync(queueName, command);
+        await completed.Task.WaitAsync(_sendTimeout, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, Volatile.Read(ref attempts));
+    }
+
+    [Theory]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task HandleAsync_PermanentLookupFailure_MovesToDeadLetterWithoutRetry(int status)
+    {
+        int attempts = 0;
+        var service = new Mock<ISendingService>();
+        service.Setup(s => s.SendComposedAsync(It.IsAny<ComposedEmail>(), It.IsAny<CancellationToken>()))
+            .Callback(() => Interlocked.Increment(ref attempts))
+            .ThrowsAsync(new RequestFailedException(status, "lookup failed"));
+        _fixture.ResetInstalledMocks();
+        _fixture.InstallService(service.Object);
+        string queueName = _fixture.WebHost.WolverineSettings!.ComposedEmailSendQueueName;
+        await _fixture.DrainQueueAsync(queueName);
+
+        await _fixture.WebHost.SendToEndpointAsync(queueName, ValidCommand());
+        var deadLetter = await ServiceBusTestUtils.WaitForDeadLetterMessageAsync(
+            _fixture.ServiceBusConnectionString, queueName, TimeSpan.FromSeconds(10));
+
+        Assert.NotNull(deadLetter);
+        Assert.Equal(1, Volatile.Read(ref attempts));
     }
 }

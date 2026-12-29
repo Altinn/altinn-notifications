@@ -47,7 +47,7 @@ public class SendComposedEmailCommandHandlerPolicyTests
     }
 
     [Fact]
-    public void Apply_OperationLookupErrors_AreRegisteredForRetry()
+    public void Apply_SendNetworkError_IsRegisteredForRetry()
     {
         var settings = new WolverineSettings
         {
@@ -58,7 +58,12 @@ public class SendComposedEmailCommandHandlerPolicyTests
         var envelope = new Envelope { Attempts = 1 };
         policy.Apply([chain], null!, null!);
 
-        Assert.Contains(chain.Failures, rule => rule.TryCreateContinuation(new RequestFailedException(503, "unavailable"), envelope, out _));
-        Assert.Contains(chain.Failures, rule => rule.TryCreateContinuation(new HttpRequestException("network error"), envelope, out _));
+        var retryRule = chain.Failures.First();
+        var exception = new EmailSendNetworkException(Guid.NewGuid(), new HttpRequestException("network error"));
+        Assert.True(retryRule.TryCreateContinuation(exception, envelope, out _));
+        Assert.False(retryRule.TryCreateContinuation(new RequestFailedException(401, "unauthorized"), envelope, out _));
+        Assert.False(retryRule.TryCreateContinuation(new HttpRequestException("bad request", null, System.Net.HttpStatusCode.BadRequest), envelope, out _));
+        Assert.Contains(chain.Failures, rule => rule.TryCreateContinuation(new RequestFailedException(401, "unauthorized"), envelope, out _));
+        Assert.Contains(chain.Failures, rule => rule.TryCreateContinuation(new HttpRequestException("bad request", null, System.Net.HttpStatusCode.BadRequest), envelope, out _));
     }
 }
