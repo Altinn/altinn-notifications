@@ -1020,10 +1020,10 @@ public class FutureOrdersControllerTests
         Assert.Equal(request.ConditionEndpoint, capturedRequest.ConditionEndpoint);
         Assert.Equal(request.RequestedSendTime, capturedRequest.RequestedSendTime);
         Assert.NotNull(capturedRequest.Reminders);
-        Assert.Single(capturedRequest.Reminders);
-        Assert.Equal(3, capturedRequest.Reminders[0].DelayDays);
-        Assert.Equal("reminder-ref-1", capturedRequest.Reminders[0].SendersReference);
-        Assert.Equal(request.RequestedSendTime.AddDays(3), capturedRequest.Reminders[0].RequestedSendTime);
+        var capturedReminder = Assert.Single(capturedRequest.Reminders);
+        Assert.Equal(3, capturedReminder.DelayDays);
+        Assert.Equal("reminder-ref-1", capturedReminder.SendersReference);
+        Assert.Equal(request.RequestedSendTime.AddDays(3), capturedReminder.RequestedSendTime);
     }
 
     [Fact]

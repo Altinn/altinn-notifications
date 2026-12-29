@@ -12,7 +12,7 @@ namespace Altinn.Notifications.IntegrationTests.Infrastructure;
 /// Assembly fixture that starts the PostgreSQL and Service Bus emulator containers once, migrates the
 /// database and exposes the shared API test host. Persistence tests and endpoint tests use the same database.
 /// </summary>
-public class IntegrationTestApiAsbContainersFixture : IntegrationTestContainersFixture
+public sealed class IntegrationTestApiAsbContainersFixture : IntegrationTestContainersFixture
 {
     private readonly Lazy<IntegrationTestWebApplicationFactory> _webHost;
 

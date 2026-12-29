@@ -71,9 +71,9 @@ public sealed class GetBySendersRefTests : IAsyncLifetime
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(1, actual.Count);
-        Assert.Single(actual.Orders);
-        Assert.Equal(persistedOrder.Id.ToString(), actual.Orders[0].Id);
-        Assert.Equal(sendersReference, actual.Orders[0].SendersReference);
+        var actualOrder = Assert.Single(actual.Orders);
+        Assert.Equal(persistedOrder.Id.ToString(), actualOrder.Id);
+        Assert.Equal(sendersReference, actualOrder.SendersReference);
     }
 
     [Fact]
