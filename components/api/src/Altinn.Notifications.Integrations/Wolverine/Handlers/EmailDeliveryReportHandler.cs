@@ -64,8 +64,8 @@ public static class EmailDeliveryReportHandler
                         deliveryReport.MessageId,
                         deliveryReport.Status);
 
-                    await HandleDeliveryReport(emailNotificationService, deliveryReport, sendResult);
-                    
+                    await HandleDeliveryReport(emailNotificationService, deliveryReport, sendResult, logger);
+
                     metrics.RecordEmailDeliveryReport(
                         status: deliveryReport.Status?.ToString(),
                         statusMessage: deliveryReport.DeliveryStatusDetails?.StatusMessage,
@@ -151,15 +151,39 @@ public static class EmailDeliveryReportHandler
     private static async Task HandleDeliveryReport(
         IEmailNotificationService emailNotificationService,
         AcsEmailDeliveryReportReceivedEventData deliveryReport,
-        EmailNotificationResultType sendResult)
+        EmailNotificationResultType sendResult,
+        ILogger logger)
     {
-        var operationResult = new EmailSendOperationResult
+        string messageId = deliveryReport.MessageId;
+        string serializedReport = JsonSerializer.Serialize(deliveryReport, JsonSerializerOptionsProvider.Options);
+        if (Guid.TryParse(messageId, out Guid alternateId) && alternateId != Guid.Empty)
         {
-            OperationId = deliveryReport.MessageId,
-            SendResult = sendResult,
-            DeliveryReport = JsonSerializer.Serialize(deliveryReport, JsonSerializerOptionsProvider.Options)
-        };
+            var alternateIdResult = new EmailSendOperationResult
+            {
+                NotificationId = alternateId,
+                OperationId = messageId,
+                SendResult = sendResult,
+                DeliveryReport = serializedReport
+            };
 
-        await emailNotificationService.UpdateSendStatus(operationResult);
+            try
+            {
+                await emailNotificationService.UpdateSendStatus(alternateIdResult);
+                return;
+            }
+            catch (NotificationNotFoundException ex) when (ex.Channel == NotificationChannel.Email &&
+                ex.IdentifierType == SendStatusIdentifierType.NotificationId && ex.Identifier == alternateId.ToString())
+            {
+                logger.LogDebug(ex, "No email notification found for alternate ID {AlternateId}; trying the legacy operation ID lookup.", alternateId);
+            }
+        }
+
+        var operationIdResult = new EmailSendOperationResult
+        {
+            OperationId = messageId,
+            SendResult = sendResult,
+            DeliveryReport = serializedReport
+        };
+        await emailNotificationService.UpdateSendStatus(operationIdResult);
     }
 }

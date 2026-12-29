@@ -7,7 +7,10 @@ using System.Threading.Tasks;
 using Altinn.Notifications.Email.Core.Sending;
 using Altinn.Notifications.Email.Core.Status;
 using Altinn.Notifications.Email.Integrations.Clients;
+using Altinn.Notifications.Email.Integrations.Clients.AzureCommunicationServices;
 using Altinn.Notifications.Email.Integrations.Configuration;
+
+using Azure.Core;
 
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -18,13 +21,15 @@ using Moq;
 
 using Xunit;
 
+using AcsEmailClient = Azure.Communication.Email.EmailClient;
+using EmailClientOptions = Azure.Communication.Email.EmailClientOptions;
 using SendingEmail = Altinn.Notifications.Email.Core.Sending.Email;
 
 namespace Altinn.Notifications.Tools.Tests.AcsMock;
 
 /// <summary>
 /// Runs the mock on a real port and sends through the email service's own <see cref="EmailServiceClient"/>,
-/// which builds its <c>EmailClient</c> from the connection string, so this also shows the SDK accepts an http endpoint.
+/// using an SDK client built from a connection string with an http endpoint.
 /// </summary>
 public class EmailServiceClientTests(EmailServiceClientTests.KestrelAcsMockFactory factory) : IClassFixture<EmailServiceClientTests.KestrelAcsMockFactory>
 {
@@ -38,9 +43,9 @@ public class EmailServiceClientTests(EmailServiceClientTests.KestrelAcsMockFacto
         var client = CreateClient(AcsMockFactory.AccessKey);
 
         var sent = await client.SendEmail(NewEmail(recipient), TestContext.Current.CancellationToken);
-        string operationId = sent.Match(id => id, error => throw new InvalidOperationException(error.SendResult.ToString()));
+        Guid operationId = sent.Match(id => id, error => throw new InvalidOperationException(error.SendResult.ToString()));
 
-        Assert.Equal(expected, await client.GetOperationUpdate(operationId));
+        Assert.Equal(expected, await client.GetOperationUpdate(operationId.ToString()));
     }
 
     [Theory]
@@ -67,8 +72,11 @@ public class EmailServiceClientTests(EmailServiceClientTests.KestrelAcsMockFacto
 
     private EmailServiceClient CreateClient(string accessKey)
     {
+        var options = new EmailClientOptions();
+        options.AddPolicy(new TooManyRequestsPolicy(), HttpPipelinePosition.PerRetry);
+
         return new EmailServiceClient(
-            new CommunicationServicesSettings { ConnectionString = $"endpoint={factory.Url};accesskey={accessKey}" },
+            new AcsEmailClient($"endpoint={factory.Url};accesskey={accessKey}", options),
             new EmailServiceAdminSettings { IntermittentErrorDelay = 60, BlobDownloadConcurrency = 1, BlobDownloadTimeoutInSeconds = 1 },
             Mock.Of<IHttpClientFactory>(),
             NullLogger<EmailServiceClient>.Instance);

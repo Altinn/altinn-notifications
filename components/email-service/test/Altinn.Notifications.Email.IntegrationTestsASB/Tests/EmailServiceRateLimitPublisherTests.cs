@@ -89,7 +89,7 @@ public class EmailServiceRateLimitPublisherTests(IntegrationTestEmailContainersF
         var clientInvoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var emailClientMock = UseEmailClientMock();
 
-        Result<string, EmailClientErrorResponse> successResult = "acs-operation-id-123";
+        Result<Guid, EmailClientErrorResponse> successResult = Guid.NewGuid();
 
         var webHost = _fixture.WebHost;
         emailClientMock

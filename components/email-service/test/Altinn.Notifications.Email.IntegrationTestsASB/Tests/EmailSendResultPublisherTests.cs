@@ -35,9 +35,8 @@ public class EmailSendResultPublisherTests(IntegrationTestEmailContainersFixture
 
     private static CheckEmailSendStatusCommand ValidCheckCommand() => new()
     {
-        NotificationId = Guid.NewGuid(),
-        LastCheckedAtUtc = DateTime.UtcNow,
-        SendOperationId = Guid.NewGuid().ToString()
+        AlternateId = Guid.NewGuid(),
+        LastCheckedAtUtc = DateTime.UtcNow
     };
 
     [Theory]
@@ -58,7 +57,7 @@ public class EmailSendResultPublisherTests(IntegrationTestEmailContainersFixture
 
         var webHost = _fixture.WebHost;
         emailClientMock
-            .Setup(e => e.GetOperationUpdate(command.SendOperationId))
+            .Setup(e => e.GetOperationUpdate(command.AlternateId.ToString()))
             .ReturnsAsync(terminalResult);
 
         string checkQueueName = webHost.WolverineSettings!.EmailStatusCheckQueueName;
@@ -79,8 +78,8 @@ public class EmailSendResultPublisherTests(IntegrationTestEmailContainersFixture
 
         Assert.NotNull(resultCommand);
 
-        Assert.Equal(command.SendOperationId, resultCommand.OperationId);
+        Assert.Equal(command.AlternateId.ToString(), resultCommand.OperationId);
         Assert.Equal(terminalResult.ToString(), resultCommand.SendResult);
-        Assert.Equal(command.NotificationId, resultCommand.NotificationId);
+        Assert.Equal(command.AlternateId, resultCommand.NotificationId);
     }
 }
