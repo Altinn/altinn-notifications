@@ -959,7 +959,9 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
         Assert.Equal(statusUpdated ? "Delivered" : "New", persisted.GetString(0));
         Assert.Equal(expired ? "original-operation" : "new-operation", persisted.GetString(1));
         string? reportStatus = await persisted.IsDBNullAsync(2, TestContext.Current.CancellationToken) ? null : persisted.GetString(2);
-        Assert.Equal(expired || nullReport ? (hasExistingReport ? "original" : null) : "new", reportStatus);
+        var existingReportStatus = hasExistingReport ? "original" : null;
+        var expectedReportStatus = expired || nullReport ? existingReportStatus : "new";
+        Assert.Equal(expectedReportStatus, reportStatus);
         Assert.Equal(expired || nullSize ? 77L : 123L, persisted.GetInt64(3));
         DateTime originalResultTime = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         Assert.Equal(statusUpdated, persisted.GetDateTime(4) > originalResultTime);

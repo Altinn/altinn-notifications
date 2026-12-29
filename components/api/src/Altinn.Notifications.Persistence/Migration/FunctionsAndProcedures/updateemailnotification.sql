@@ -21,6 +21,13 @@ BEGIN
         RETURN;
     END IF;
 
+    PERFORM 1
+    FROM notifications.orders o
+    JOIN notifications.emailnotifications e ON e._orderid = o._id
+    WHERE (_alternateid IS NOT NULL AND e.alternateid = _alternateid)
+        OR (_alternateid IS NULL AND _operationid IS NOT NULL AND e.operationid = _operationid)
+    FOR UPDATE OF o;
+
     -- Lock before evaluating status precedence so concurrent updates use the latest committed row.
     RETURN QUERY
     WITH target AS (
