@@ -5,8 +5,7 @@ using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Integrations.Telemetry;
 using Altinn.Notifications.Integrations.Wolverine;
 using Altinn.Notifications.Integrations.Wolverine.Handlers;
-using Altinn.Notifications.IntegrationTestsASB.Infrastructure;
-using Altinn.Notifications.IntegrationTestsASB.Utils;
+using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Shared.Commands;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
@@ -20,7 +19,7 @@ using NpgsqlTypes;
 
 using Xunit;
 
-namespace Altinn.Notifications.IntegrationTestsASB.Tests;
+namespace Altinn.Notifications.IntegrationTests.MessageHandlers;
 
 [Collection(nameof(IntegrationTestContainersCollection))]
 public class EmailStatusOrderingTests(IntegrationTestApiAsbContainersFixture fixture)

@@ -3,7 +3,7 @@ using System.Text.Json;
 using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Services.Interfaces;
-using Altinn.Notifications.IntegrationTests.Utils.Asb;
+using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Shared.TestInfrastructure.Utils;
 
 using Azure.Messaging.ServiceBus;
