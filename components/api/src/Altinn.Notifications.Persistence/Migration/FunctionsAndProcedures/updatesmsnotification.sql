@@ -66,7 +66,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION notifications.updatesmsnotification_v3 IS
+COMMENT ON FUNCTION notifications.updatesmsnotification_v4 IS
 'Updates an SMS notification''s result, resulttime, gatewayreference, and deliveryreport
 by alternateid or by gatewayreference, with expiry time validation.
 

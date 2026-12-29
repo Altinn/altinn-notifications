@@ -427,7 +427,7 @@ public sealed class NotificationTransactionTests : IAsyncLifetime
     private static async Task<List<Guid>> ExpireBatchAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string source)
     {
         await using var command = new NpgsqlCommand(
-            "SELECT * FROM notifications.updateexpirednotifications(@source, 1, 0)",
+            "SELECT * FROM notifications.updateexpirednotifications_v2(@source, 1, 0)",
             connection,
             transaction)
         {

@@ -890,7 +890,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
             Assert.Equal(1, await setup.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         }
 
-        await using (var update = new NpgsqlCommand("SELECT was_updated, is_expired FROM notifications.updateemailnotification_v4($1, NULL, $2, NULL, NULL)", connection))
+        await using (var update = new NpgsqlCommand("SELECT was_updated, is_expired FROM notifications.updateemailnotification_v5($1, NULL, $2, NULL, NULL)", connection))
         {
             update.Parameters.AddWithValue(NpgsqlDbType.Text, incomingStatus);
             update.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
@@ -933,7 +933,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
 
         await using (var transaction = await connection.BeginTransactionAsync(TestContext.Current.CancellationToken))
         {
-            await using var update = new NpgsqlCommand("SELECT alternateid, was_updated, is_expired FROM notifications.updateemailnotification_v4($1, $2, $3, $4, $5)", connection, transaction);
+            await using var update = new NpgsqlCommand("SELECT alternateid, was_updated, is_expired FROM notifications.updateemailnotification_v5($1, $2, $3, $4, $5)", connection, transaction);
             update.Parameters.AddWithValue(NpgsqlDbType.Text, "Delivered");
             update.Parameters.AddWithValue(NpgsqlDbType.Text, "new-operation");
             update.Parameters.AddWithValue(NpgsqlDbType.Uuid, notificationId);
@@ -974,7 +974,7 @@ public sealed class EmailNotificationRepositoryTests : IAsyncLifetime
     [Fact]
     public async Task UpdateEmailNotification_UnknownNotification_ReturnsNotFound()
     {
-        await using var command = ServiceUtil.GetSharedDataSource().CreateCommand("SELECT alternateid, was_updated, is_expired FROM notifications.updateemailnotification_v4($1, $2, $3, $4, $5)");
+        await using var command = ServiceUtil.GetSharedDataSource().CreateCommand("SELECT alternateid, was_updated, is_expired FROM notifications.updateemailnotification_v5($1, $2, $3, $4, $5)");
         command.Parameters.AddWithValue(NpgsqlDbType.Text, "Delivered");
         command.Parameters.AddWithValue(NpgsqlDbType.Text, DBNull.Value);
         command.Parameters.AddWithValue(NpgsqlDbType.Uuid, Guid.NewGuid());

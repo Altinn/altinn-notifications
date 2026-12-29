@@ -2958,7 +2958,7 @@ Throws:
 
 
 -- updateemailnotification.sql:
-CREATE OR REPLACE FUNCTION notifications.updateemailnotification_v4(
+CREATE OR REPLACE FUNCTION notifications.updateemailnotification_v5(
     _result text,
     _operationid text,
     _alternateid uuid,
@@ -3040,7 +3040,7 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION notifications.updateemailnotification_v4(
+ALTER FUNCTION notifications.updateemailnotification_v5(
     _result text,
     _operationid text,
     _alternateid uuid,
@@ -3049,7 +3049,7 @@ ALTER FUNCTION notifications.updateemailnotification_v4(
 )
     OWNER TO platform_notifications_admin;
 
-COMMENT ON FUNCTION notifications.updateemailnotification_v4 IS
+COMMENT ON FUNCTION notifications.updateemailnotification_v5 IS
 'Updates an email notification result, resulttime, operationid, deliveryreport,
 and total_attachment_size_bytes by alternateid or operationid, with expiry validation.
 A delivery report takes precedence over a later status update without a report.
@@ -3088,7 +3088,7 @@ resulttime is reset so that the retry claim functions can apply their retry dela
 
 
 -- updateexpirednotifications.sql:
-CREATE OR REPLACE FUNCTION notifications.updateexpirednotifications(
+CREATE OR REPLACE FUNCTION notifications.updateexpirednotifications_v2(
     _source TEXT,
     _limit INT,
     _expiry_offset_seconds INT DEFAULT 300
@@ -3176,7 +3176,7 @@ END;
 $$;
 
 -- Add a comment to the function for documentation purposes
-COMMENT ON FUNCTION notifications.updateexpirednotifications(TEXT, INT, INT) IS 
+COMMENT ON FUNCTION notifications.updateexpirednotifications_v2(TEXT, INT, INT) IS 
 'Locks parent orders before notifications using SKIP LOCKED at both levels, retaining locks until transaction end.
 Order locks never wait, so concurrent batches cannot deadlock by acquiring shared orders in opposite order.
 Updates the result of expired email or sms notifications to ''Failed_TTL''.
@@ -3211,7 +3211,7 @@ $BODY$;
 
 
 -- updatesmsnotification.sql:
-CREATE OR REPLACE FUNCTION notifications.updatesmsnotification_v3(
+CREATE OR REPLACE FUNCTION notifications.updatesmsnotification_v4(
     _result           text,
     _gatewayreference text,
     _alternateid      uuid,
@@ -3279,7 +3279,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION notifications.updatesmsnotification_v3 IS
+COMMENT ON FUNCTION notifications.updatesmsnotification_v4 IS
 'Updates an SMS notification''s result, resulttime, gatewayreference, and deliveryreport
 by alternateid or by gatewayreference, with expiry time validation.
 

@@ -80,7 +80,7 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION notifications.updateemailnotification_v4(
+ALTER FUNCTION notifications.updateemailnotification_v5(
     _result text,
     _operationid text,
     _alternateid uuid,
@@ -89,7 +89,7 @@ ALTER FUNCTION notifications.updateemailnotification_v4(
 )
     OWNER TO platform_notifications_admin;
 
-COMMENT ON FUNCTION notifications.updateemailnotification_v4 IS
+COMMENT ON FUNCTION notifications.updateemailnotification_v5 IS
 'Updates an email notification result, resulttime, operationid, deliveryreport,
 and total_attachment_size_bytes by alternateid or operationid, with expiry validation.
 A delivery report takes precedence over a later status update without a report.

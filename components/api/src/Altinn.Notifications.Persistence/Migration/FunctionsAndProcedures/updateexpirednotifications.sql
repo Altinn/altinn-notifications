@@ -1,4 +1,4 @@
-﻿CREATE OR REPLACE FUNCTION notifications.updateexpirednotifications_v2(
+CREATE OR REPLACE FUNCTION notifications.updateexpirednotifications_v2(
     _source TEXT,
     _limit INT,
     _expiry_offset_seconds INT DEFAULT 300
@@ -86,7 +86,7 @@ END;
 $$;
 
 -- Add a comment to the function for documentation purposes
-COMMENT ON FUNCTION notifications.updateexpirednotifications(TEXT, INT, INT) IS 
+COMMENT ON FUNCTION notifications.updateexpirednotifications_v2(TEXT, INT, INT) IS 
 'Locks parent orders before notifications using SKIP LOCKED at both levels, retaining locks until transaction end.
 Order locks never wait, so concurrent batches cannot deadlock by acquiring shared orders in opposite order.
 Updates the result of expired email or sms notifications to ''Failed_TTL''.
