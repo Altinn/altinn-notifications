@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION notifications.updateemailnotification_v4(
+CREATE OR REPLACE FUNCTION notifications.updateemailnotification_v5(
     _result text,
     _operationid text,
     _alternateid uuid,

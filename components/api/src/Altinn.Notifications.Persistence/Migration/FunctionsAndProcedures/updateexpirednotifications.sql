@@ -1,4 +1,4 @@
-﻿CREATE OR REPLACE FUNCTION notifications.updateexpirednotifications(
+﻿CREATE OR REPLACE FUNCTION notifications.updateexpirednotifications_v2(
     _source TEXT,
     _limit INT,
     _expiry_offset_seconds INT DEFAULT 300

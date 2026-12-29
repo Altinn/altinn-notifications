@@ -41,7 +41,7 @@ public abstract class NotificationRepositoryBase
 
     private const string _tryMarkOrderAsCompletedSql = "SELECT notifications.trymarkorderascompleted(@notificationid, @sourceidentifier)";
 
-    private readonly string _updateExpiredNotifications = "SELECT * FROM notifications.updateexpirednotifications(@source, @limit, @offset)";
+    private readonly string _updateExpiredNotifications = "SELECT * FROM notifications.updateexpirednotifications_v2(@source, @limit, @offset)";
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly ILogger _logger;

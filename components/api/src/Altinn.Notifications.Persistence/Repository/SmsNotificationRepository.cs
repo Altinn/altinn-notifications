@@ -32,7 +32,7 @@ public class SmsNotificationRepository(NpgsqlDataSource dataSource, ILogger<SmsN
     private const string _getConditionEndpointSql = "select o.notificationorder->>'ConditionEndpoint' from notifications.smsnotifications n join notifications.orders o on o._id = n._orderid where n.alternateid = $1"; // (_alternateid)
     private const string _setRetrySql = "call notifications.updatesmsretry($1, $2)"; // (_alternateid, _retryreason)
     private const string _persistSubstitutedSenderSql = "update notifications.smsnotifications set substitutedsender = $2 where alternateid = $1"; // (_alternateid, _substitutedsender)
-    private const string _updateSmsNotificationSql = "select * from notifications.updatesmsnotification_v3($1, $2, $3, $4)"; // (_result, _gatewayreference, _alternateid, _deliveryreport)
+    private const string _updateSmsNotificationSql = "select * from notifications.updatesmsnotification_v4($1, $2, $3, $4)"; // (_result, _gatewayreference, _alternateid, _deliveryreport)
 
     /// <inheritdoc/>
     protected override string SourceIdentifier => _smsSourceIdentifier;

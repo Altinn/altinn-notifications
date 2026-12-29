@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION notifications.updatesmsnotification_v3(
+CREATE OR REPLACE FUNCTION notifications.updatesmsnotification_v4(
     _result           text,
     _gatewayreference text,
     _alternateid      uuid,
