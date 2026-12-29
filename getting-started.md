@@ -66,6 +66,8 @@ docker compose up -d
     *   `platform_notifications_admin` (Grant: `Superuser`, `Can login`)
     *   `platform_notifications` (Grant: `Can login`)
 
+The local connection strings use `Host=127.0.0.1;Port=5432`, so PostgreSQL must listen on IPv4 port 5432. A container published with `-p 127.0.0.1:5432:5432` or `-p 5432:5432` works. The strings avoid `localhost` because on Windows it resolves to `::1` first, and when nothing listens there each new connection waits about 2 seconds before falling back to IPv4.
+
 ---
 
 ## 🏃 Running the Application
