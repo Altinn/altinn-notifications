@@ -8,9 +8,14 @@ namespace Altinn.Notifications.Core.Models.Orders;
 public interface IBaseNotificationOrder
 {
     /// <summary>
-    /// Gets the id of the notification order
+    /// Gets the alternate identifier of the notification order.
     /// </summary>
     public Guid Id { get; }
+
+    /// <summary>
+    /// Gets the generated identifier of the notification order.
+    /// </summary>
+    public long? InternalId { get; }
 
     /// <summary>
     /// Gets the senders reference of a notification

@@ -85,7 +85,6 @@ jobs:
               - 'components/api/Altinn.Notifications.API.slnx'
               - 'components/api/test/Altinn.Notifications.Tests/**'
               - 'components/api/test/Altinn.Notifications.IntegrationTests/**'
-              - 'components/api/test/Altinn.Notifications.IntegrationTestsASB/**'
             shared:
               - 'Directory.Packages.props'
               - 'global.json'
@@ -241,16 +240,6 @@ jobs:
           --logger "trx;LogFileName=api-integration.trx" \
           --configuration Release \
           -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-      - name: Run API ASB integration tests
-        timeout-minutes: 30
-        run: |
-          dotnet test components/api/test/Altinn.Notifications.IntegrationTestsASB/Altinn.Notifications.IntegrationTestsASB.csproj \
-          -v q \
-          --collect:"XPlat Code Coverage" \
-          --results-directory TestResults/api-integration-asb/ \
-          --logger "trx;LogFileName=api-integration-asb.trx" \
-          --configuration Release \
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -371,16 +360,6 @@ jobs:
           --logger "trx;LogFileName=email-integration.trx" \
           --configuration Release \
           -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-      - name: Run Email ASB integration tests
-        timeout-minutes: 30
-        run: |
-          dotnet test components/email-service/test/Altinn.Notifications.Email.IntegrationTestsASB/Altinn.Notifications.Email.IntegrationTestsASB.csproj \
-          -v q \
-          --collect:"XPlat Code Coverage" \
-          --results-directory TestResults/email-integration-asb/ \
-          --logger "trx;LogFileName=email-integration-asb.trx" \
-          --configuration Release \
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -444,16 +423,6 @@ jobs:
           --collect:"XPlat Code Coverage" \
           --results-directory TestResults/sms-integration/ \
           --logger "trx;LogFileName=sms-integration.trx" \
-          --configuration Release \
-          -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
-      - name: Run SMS ASB integration tests
-        timeout-minutes: 30
-        run: |
-          dotnet test components/sms-service/test/Altinn.Notifications.Sms.IntegrationTestsASB/Altinn.Notifications.Sms.IntegrationTestsASB.csproj \
-          -v q \
-          --collect:"XPlat Code Coverage" \
-          --results-directory TestResults/sms-integration-asb/ \
-          --logger "trx;LogFileName=sms-integration-asb.trx" \
           --configuration Release \
           -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
       - name: Upload test results
@@ -630,10 +599,14 @@ jobs:
       - name: Run SonarCloud analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          PR_BRANCH: ${{ github.event_name == 'pull_request' && github.head_ref || '' }}
           PR_BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+          PR_KEY: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
         run: |
           sonar_args=()
           if [[ -n "$PR_BASE_REF" ]]; then
+            sonar_args+=(/d:sonar.pullrequest.key="$PR_KEY")
+            sonar_args+=(/d:sonar.pullrequest.branch="$PR_BRANCH")
             sonar_args+=(/d:sonar.pullrequest.base="$PR_BASE_REF")
           fi
 

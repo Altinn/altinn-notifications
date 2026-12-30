@@ -3,6 +3,9 @@ using System.Text.Json.Serialization;
 using Altinn.Notifications.Email.Core.Dependencies;
 using Altinn.Notifications.Email.Core.Models;
 using Altinn.Notifications.Email.Core.Sending;
+using Altinn.Notifications.Email.Integrations.Configuration;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using Wolverine;
 
 namespace Altinn.Notifications.Email.Integrations.Clients;
@@ -15,24 +18,24 @@ public class MockEmailServiceClient : IEmailServiceClient
 {
     private const int AcsSendExecutionTimeMs = 70;
     private const int AcsUpdateExecutionTimeMs = 40;
-    private const int AcsDeliveryReportDelayTimeMs = 2000;
+    private readonly int _acsDeliveryReportDelayTimeMs = new CommunicationServicesSettings().MockAcsDeliveryReportDelayTimeMs;
 
     private readonly IServiceProvider _serviceProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MockEmailServiceClient"/> class.
     /// </summary>
-    public MockEmailServiceClient(IServiceProvider serviceProvider)
+    public MockEmailServiceClient(IServiceProvider serviceProvider, IConfiguration? configuration = null)
     {
         _serviceProvider = serviceProvider;
+        _acsDeliveryReportDelayTimeMs = configuration?.GetValue<int>("CommunicationServicesSettings:MockAcsDeliveryReportDelayTimeMs") ?? _acsDeliveryReportDelayTimeMs;
     }
 
     /// <inheritdoc/>
-    public async Task<Result<string, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
+    public async Task<Result<Guid, EmailClientErrorResponse>> SendEmail(Core.Sending.Email email, CancellationToken cancellationToken = default)
     {
         using Activity? activity = Activity.Current?.Source.StartActivity("MockSendEmail");
-        string operationId = email.NotificationId.ToString();
-        Result<string, EmailClientErrorResponse> result = operationId;
+        Result<Guid, EmailClientErrorResponse> result = email.NotificationId;
         await Task.Delay(AcsSendExecutionTimeMs, cancellationToken);
         return result;
     }
@@ -41,12 +44,11 @@ public class MockEmailServiceClient : IEmailServiceClient
     public async Task<Result<ComposedEmailSendResult, EmailClientErrorResponse>> SendComposedEmail(ComposedEmail email, CancellationToken cancellationToken = default)
     {
         using Activity? activity = Activity.Current?.Source.StartActivity("MockSendComposedEmail");
-        string operationId = Guid.NewGuid().ToString() + "_" + email.NotificationId.ToString();
         await Task.Delay(AcsSendExecutionTimeMs, cancellationToken);
 
         return new ComposedEmailSendResult
         {
-            OperationId = operationId,
+            AlternateId = email.NotificationId,
             TotalAttachmentSizeBytes = 0
         };
     }
@@ -64,7 +66,7 @@ public class MockEmailServiceClient : IEmailServiceClient
 
         _ = Task.Run(async () =>
         {
-            await Task.Delay(AcsDeliveryReportDelayTimeMs);
+            await Task.Delay(_acsDeliveryReportDelayTimeMs);
             await new DeliveryReportPublisher(_serviceProvider).DispatchAsync(operationId, traceParent, traceState);
         });
 
@@ -100,7 +102,7 @@ public class DeliveryReportPublisher : Shared.Publishers.WolverinePublisher
                 Sender = "noreply@altinn.cloud",
                 Recipient = "nullstilt@altinn.xyz",
                 InternetMessageId = $"InternetMessageId-{operationId}",
-                MessageId = Guid.Parse(operationId),
+                MessageId = operationId,
                 Status = "Delivered",
                 DeliveryStatusDetails = new DeliveryStatusDetails
                 {
@@ -222,7 +224,7 @@ public class EmailDeliveryData
     /// Gets or sets the unique identifier for the message.
     /// </summary>
     [JsonPropertyName("messageId")]
-    public Guid MessageId { get; set; }
+    public string MessageId { get; set; } = string.Empty;
 
     /// <summary>
     /// Gets or sets the delivery status of the email.

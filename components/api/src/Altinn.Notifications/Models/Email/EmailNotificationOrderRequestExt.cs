@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Altinn.Notifications.Models.Email;
@@ -31,12 +30,4 @@ public class EmailNotificationOrderRequestExt : NotificationOrderRequestBaseExt
     /// </summary>
     [JsonPropertyName("contentType")]
     public EmailContentTypeExt? ContentType { get; set; }
-
-    /// <summary>
-    /// Json serialized the <see cref="EmailNotificationOrderRequestExt"/>
-    /// </summary>
-    public string Serialize()
-    {
-        return JsonSerializer.Serialize(this);
-    }
 }

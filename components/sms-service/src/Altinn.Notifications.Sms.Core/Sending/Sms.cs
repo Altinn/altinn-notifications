@@ -1,17 +1,10 @@
-﻿using System.Text.Json;
-
-namespace Altinn.Notifications.Sms.Core.Sending;
+﻿namespace Altinn.Notifications.Sms.Core.Sending;
 
 /// <summary>
 /// Class representing an sms message
 /// </summary>
 public class Sms
 {
-    private static readonly JsonSerializerOptions _serializerOptions = new JsonSerializerOptions()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     /// <summary>
     /// Gets or sets the id of the sms.
     /// </summary>
@@ -51,32 +44,5 @@ public class Sms
     /// </summary>
     public Sms()
     {
-    }
-
-    /// <summary>
-    /// Try to parse a json string into a<see cref="Sms"/>
-    /// </summary>
-    public static bool TryParse(string input, out Sms value)
-    {
-        Sms? parsedOutput;
-        value = new Sms();
-
-        if (string.IsNullOrEmpty(input))
-        {
-            return false;
-        }
-
-        try
-        {
-            parsedOutput = JsonSerializer.Deserialize<Sms>(input!, _serializerOptions);
-            value = parsedOutput!;
-            return value.NotificationId != Guid.Empty;
-        }
-        catch
-        {
-            // try parse, we simply return false if fails
-        }
-
-        return false;
     }
 }

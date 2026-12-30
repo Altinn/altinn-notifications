@@ -32,12 +32,19 @@ public class SpyContactPointServiceFactory : WebApplicationFactory<Program>
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddJsonFile("appsettings.json")
-            .AddJsonFile("appsettings.IntegrationTest.json")
+            .AddJsonFile("appsettings.integrationtest.json")
             .Build();
+
+        // Settings applied through UseSetting are visible while Program.cs is still building the service collection.
+        foreach (var setting in ServiceUtil.GetDatabaseOverrides())
+        {
+            builder.UseSetting(setting.Key, setting.Value);
+        }
 
         builder.ConfigureAppConfiguration((hostingContext, config) =>
         {
             config.AddConfiguration(configuration);
+            config.AddInMemoryCollection(ServiceUtil.GetDatabaseOverrides());
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["WolverineSettings:ServiceBusConnectionString"] = "Endpoint=sb://fake.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey=ZmFrZQ==",

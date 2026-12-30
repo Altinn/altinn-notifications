@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -24,11 +24,12 @@ using ValidationResult = FluentValidation.Results.ValidationResult;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.EmailNotificationsOrderController;
 
-public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class EmailNotificationOrdersControllerTests
 {
     private const string _basePath = "/notifications/api/v1/orders/email";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly JsonSerializerOptions _options;
 
@@ -36,9 +37,9 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
     private readonly Guid _orderId;
     private readonly NotificationOrderRequestResponse _successRequestResponse;
 
-    public EmailNotificationOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public EmailNotificationOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         _options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -151,7 +152,7 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
 
         // Act
@@ -183,7 +184,7 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
 
         // Act
@@ -220,7 +221,7 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -259,7 +260,7 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -297,7 +298,7 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -347,7 +348,7 @@ public class EmailNotificationOrdersControllerTests : IClassFixture<IntegrationT
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(request.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json")
         };
 
         // Act

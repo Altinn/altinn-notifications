@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -12,11 +12,12 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.SmsNotificationsOrdersController;
 
-public sealed class PostTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>, IAsyncLifetime
+[Collection(nameof(IntegrationTestContainersCollection))]
+public sealed class PostTests : IAsyncLifetime
 {
     private const string _basePath = "/notifications/api/v1/orders/sms";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly string _serializedOrderRequestExt;
     private readonly string _serializedOrderRequestWithoutSendersRefExt;
@@ -24,9 +25,9 @@ public sealed class PostTests : IClassFixture<IntegrationTestWebApplicationFacto
     private readonly string _sendersRef = $"ref-{Guid.NewGuid()}";
     private readonly List<Guid> _ordersToDelete = [];
 
-    public PostTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public PostTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         SmsNotificationOrderRequestExt orderRequestExt = new()
         {
             Body = "sms-body",
@@ -45,10 +46,10 @@ public sealed class PostTests : IClassFixture<IntegrationTestWebApplicationFacto
             RequestedSendTime = DateTime.UtcNow
         };
 
-        _serializedOrderRequestExt = orderRequestExt.Serialize();
+        _serializedOrderRequestExt = JsonSerializer.Serialize(orderRequestExt);
         orderRequestExt.SendersReference = null;
 
-        _serializedOrderRequestWithoutSendersRefExt = orderRequestExt.Serialize();
+        _serializedOrderRequestWithoutSendersRefExt = JsonSerializer.Serialize(orderRequestExt);
     }
 
     [Fact]

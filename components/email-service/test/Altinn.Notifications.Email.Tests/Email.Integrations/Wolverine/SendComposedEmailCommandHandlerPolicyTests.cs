@@ -5,6 +5,8 @@ using Altinn.Notifications.Email.Integrations.Configuration;
 using Altinn.Notifications.Email.Integrations.Wolverine.Policies;
 using Altinn.Notifications.Shared.Commands;
 
+using Azure;
+
 using Wolverine;
 using Wolverine.Runtime.Handlers;
 
@@ -42,5 +44,26 @@ public class SendComposedEmailCommandHandlerPolicyTests
         var exception = new AttachmentDownloadException("file.pdf", Guid.NewGuid(), new HttpRequestException("network error"));
         bool isHandled = chain.Failures.Any(rule => rule.TryCreateContinuation(exception, envelope, out _));
         Assert.True(isHandled);
+    }
+
+    [Fact]
+    public void Apply_SendNetworkError_IsRegisteredForRetry()
+    {
+        var settings = new WolverineSettings
+        {
+            ComposedEmailSendQueuePolicy = new() { CooldownDelaysMs = [500], ScheduleDelaysMs = [5000] }
+        };
+        var chain = new HandlerChain(typeof(SendComposedEmailCommand), new HandlerGraph());
+        var policy = new SendComposedEmailCommandHandlerPolicy(settings);
+        var envelope = new Envelope { Attempts = 1 };
+        policy.Apply([chain], null!, null!);
+
+        var retryRule = chain.Failures.First();
+        var exception = new EmailSendNetworkException(Guid.NewGuid(), new HttpRequestException("network error"));
+        Assert.True(retryRule.TryCreateContinuation(exception, envelope, out _));
+        Assert.False(retryRule.TryCreateContinuation(new RequestFailedException(401, "unauthorized"), envelope, out _));
+        Assert.False(retryRule.TryCreateContinuation(new HttpRequestException("bad request", null, System.Net.HttpStatusCode.BadRequest), envelope, out _));
+        Assert.Contains(chain.Failures, rule => rule.TryCreateContinuation(new RequestFailedException(401, "unauthorized"), envelope, out _));
+        Assert.Contains(chain.Failures, rule => rule.TryCreateContinuation(new HttpRequestException("bad request", null, System.Net.HttpStatusCode.BadRequest), envelope, out _));
     }
 }

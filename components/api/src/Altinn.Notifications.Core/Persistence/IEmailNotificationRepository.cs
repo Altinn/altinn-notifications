@@ -1,8 +1,6 @@
 using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models;
-using Altinn.Notifications.Core.Models.Notification;
-using Altinn.Notifications.Core.Models.Recipients;
 
 namespace Altinn.Notifications.Core.Persistence;
 
@@ -11,11 +9,6 @@ namespace Altinn.Notifications.Core.Persistence;
 /// </summary>
 public interface IEmailNotificationRepository : INotificationRepository
 {
-    /// <summary>
-    /// Adds a new email notification to the database
-    /// </summary>
-    public Task AddNotification(EmailNotification notification, DateTime expiry);
-
     /// <summary>
     /// Retrieves the next pending email notification within the provided unit of work.
     /// </summary>
@@ -99,10 +92,4 @@ public interface IEmailNotificationRepository : INotificationRepository
     /// The caller is responsible for committing or rolling back the unit of work.
     /// </remarks>
     public Task UpdateSendStatusAsync(UnitOfWork unitOfWork, Guid? notificationId, EmailNotificationResultType status, string? operationId = null, string? deliveryReport = null, long? totalAttachmentSizeBytes = null, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Retrieves all processed email recipients for an order
-    /// </summary>
-    /// <returns>A list of email recipients</returns>
-    public Task<List<EmailRecipient>> GetRecipients(Guid orderId);
 }

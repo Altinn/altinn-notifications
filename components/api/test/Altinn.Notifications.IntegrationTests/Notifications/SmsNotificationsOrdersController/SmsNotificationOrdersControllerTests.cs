@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -27,11 +27,12 @@ using ValidationResult = FluentValidation.Results.ValidationResult;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.SmsNotificationsOrdersController;
 
-public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class SmsNotificationOrdersControllerTests
 {
     private const string _basePath = "/notifications/api/v1/orders/sms";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly JsonSerializerOptions _options;
 
@@ -39,9 +40,9 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
     private readonly Guid _orderId;
     private readonly NotificationOrderRequestResponse _successRequestResponse;
 
-    public SmsNotificationOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public SmsNotificationOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         _options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -149,7 +150,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
 
         // Act
@@ -181,7 +182,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
 
         // Act
@@ -219,7 +220,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -258,7 +259,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -296,7 +297,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
 
         HttpRequestMessage httpRequestMessage = new(HttpMethod.Post, _basePath)
         {
-            Content = new StringContent(_orderRequestExt.Serialize(), Encoding.UTF8, "application/json")
+            Content = new StringContent(JsonSerializer.Serialize(_orderRequestExt), Encoding.UTF8, "application/json")
         };
         httpRequestMessage.Headers.Add("PlatformAccessToken", PrincipalUtil.GetAccessToken("ttd", "apps-test"));
 
@@ -374,7 +375,7 @@ public class SmsNotificationOrdersControllerTests : IClassFixture<IntegrationTes
             RequestedSendTime = DateTime.UtcNow.AddDays(1)
         };
 
-        return new StringContent(request.Serialize(), Encoding.UTF8, "application/json");
+        return new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json");
     }
 
     private HttpClient GetTestClient(IValidator<SmsNotificationOrderRequestExt>? validator = null, IOrderRequestService? orderService = null, IServiceOwnerService? serviceOwnerService = null, bool useRealValidator = false)

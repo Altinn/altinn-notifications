@@ -12,17 +12,18 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.OrdersController;
 
-public sealed class GetBySendersRefTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>, IAsyncLifetime
+[Collection(nameof(IntegrationTestContainersCollection))]
+public sealed class GetBySendersRefTests : IAsyncLifetime
 {
     private const string _basePath = "/notifications/api/v1/orders";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly string _sendersRefBase = $"ref-{Guid.NewGuid()}";
 
-    public GetBySendersRefTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public GetBySendersRefTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]
@@ -70,9 +71,9 @@ public sealed class GetBySendersRefTests : IClassFixture<IntegrationTestWebAppli
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(1, actual.Count);
-        Assert.Single(actual.Orders);
-        Assert.Equal(persistedOrder.Id.ToString(), actual.Orders[0].Id);
-        Assert.Equal(sendersReference, actual.Orders[0].SendersReference);
+        var actualOrder = Assert.Single(actual.Orders);
+        Assert.Equal(persistedOrder.Id.ToString(), actualOrder.Id);
+        Assert.Equal(sendersReference, actualOrder.SendersReference);
     }
 
     [Fact]

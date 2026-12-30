@@ -796,7 +796,7 @@ public sealed class DashboardRepositoryTests : IAsyncLifetime
 
         await orderRepo.Create(order);
 
-        await emailRepo.AddNotification(
+        await PostgreUtil.InsertEmailNotification(
                 new EmailNotification
                 {
                     Id = Guid.NewGuid(),
@@ -823,7 +823,7 @@ public sealed class DashboardRepositoryTests : IAsyncLifetime
 
         await orderRepo.Create(order);
 
-        await smsRepo.AddNotification(
+        await PostgreUtil.InsertSmsNotification(
                 new SmsNotification
                 {
                     Id = Guid.NewGuid(),
@@ -850,7 +850,7 @@ public sealed class DashboardRepositoryTests : IAsyncLifetime
 
         await orderRepo.Create(order);
 
-        await emailRepo.AddNotification(
+        await PostgreUtil.InsertEmailNotification(
                 new EmailNotification
                 {
                     Id = Guid.NewGuid(),
@@ -861,7 +861,7 @@ public sealed class DashboardRepositoryTests : IAsyncLifetime
                 },
                 requestedSendTime.AddDays(1));
 
-        await smsRepo.AddNotification(
+        await PostgreUtil.InsertSmsNotification(
                 new SmsNotification
                 {
                     Id = Guid.NewGuid(),

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Altinn.Notifications.Core.Enums;
@@ -12,8 +11,12 @@ namespace Altinn.Notifications.Core.Models.Orders;
 /// </summary>
 public class NotificationOrder : IBaseNotificationOrder
 {
-    /// <inheritdoc/>>
-    public Guid Id { get; internal set; } = Guid.Empty;
+    /// <inheritdoc/>
+    public Guid Id { get; internal set; }
+
+    /// <inheritdoc/>
+    [JsonIgnore]
+    public long? InternalId { get; internal set; }
 
     /// <inheritdoc/>>
     public string? SendersReference { get; internal set; }
@@ -84,6 +87,14 @@ public class NotificationOrder : IBaseNotificationOrder
     /// <summary>
     /// Initializes a new instance of the <see cref="NotificationOrder"/> class.
     /// </summary>
+    internal NotificationOrder()
+    {
+        Creator = new Creator(string.Empty);
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="NotificationOrder"/> class.
+    /// </summary>
     public NotificationOrder(
         Guid id,
         OrderType type,
@@ -120,57 +131,5 @@ public class NotificationOrder : IBaseNotificationOrder
         EmailSendingTimePolicy = emailSendingTimePolicy;
         NotificationChannel = notificationChannel;
         UseStaleContactInformation = useStaleContactInformation;
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="NotificationOrder"/> class.
-    /// </summary>
-    internal NotificationOrder()
-    {
-        Creator = new Creator(string.Empty);
-    }
-
-    /// <summary>
-    /// Json serializes the <see cref="NotificationOrder"/>
-    /// </summary>
-    public string Serialize()
-    {
-        return JsonSerializer.Serialize(this, JsonSerializerOptionsProvider.Options);
-    }
-
-    /// <summary>
-    /// Deserialize a json string into the <see cref="NotificationOrder"/>
-    /// </summary>
-    public static NotificationOrder? Deserialize(string serializedString)
-    {
-        return JsonSerializer.Deserialize<NotificationOrder>(serializedString, JsonSerializerOptionsProvider.Options);
-    }
-
-    /// <summary>
-    /// Try to parse a json string into a<see cref="NotificationOrder"/>
-    /// </summary>
-    public static bool TryParse(string input, out NotificationOrder value)
-    {
-        NotificationOrder? parsedOutput;
-        value = new NotificationOrder();
-
-        if (string.IsNullOrEmpty(input))
-        {
-            return false;
-        }
-
-        try
-        {
-            parsedOutput = Deserialize(input!);
-
-            value = parsedOutput!;
-            return value.Id != Guid.Empty;
-        }
-        catch
-        {
-            // try parse, we simply return false if fails
-        }
-
-        return false;
     }
 }

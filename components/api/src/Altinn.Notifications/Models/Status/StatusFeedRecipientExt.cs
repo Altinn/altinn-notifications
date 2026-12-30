@@ -14,7 +14,9 @@ public class StatusFeedRecipientExt : IDeliveryManifestExt
     public string Destination { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets the current status of the processing lifecycle.
+    /// Gets the current delivery status of the recipient.
+    /// For SMS recipients the status is prefixed with SMS_, for email recipients it is prefixed with Email_.
+    /// Statuses prefixed with Order_ never occur for a recipient.
     /// </summary>
     public ProcessingLifecycleExt Status { get; init; }
 
