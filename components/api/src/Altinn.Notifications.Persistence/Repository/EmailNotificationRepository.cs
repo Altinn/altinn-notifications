@@ -35,7 +35,7 @@ public class EmailNotificationRepository(NpgsqlDataSource dataSource, ILogger<Em
     private const string _claimRetryComposedEmailSql = "SELECT * FROM notifications.claim_retry_composed_email($1)"; // $1=retry delay
     private const string _getConditionEndpointSql = "SELECT o.notificationorder->>'ConditionEndpoint' FROM notifications.emailnotifications n JOIN notifications.orders o ON o._id = n._orderid WHERE n.alternateid = $1"; // $1=alternateid
     private const string _setRetrySql = "CALL notifications.updateemailretry($1, $2)"; // $1=alternateid, $2=retryreason
-    private const string _updateEmailNotificationSql = "select * from notifications.updateemailnotification_v4($1, $2, $3, $4, $5)"; // $1=result, $2=operationid, $3=alternateid, $4=deliveryreport, $5=total_attachment_size_bytes
+    private const string _updateEmailNotificationSql = "select * from notifications.updateemailnotification_v5($1, $2, $3, $4, $5)"; // $1=result, $2=operationid, $3=alternateid, $4=deliveryreport, $5=total_attachment_size_bytes
 
     /// <inheritdoc/>
     protected override string SourceIdentifier => _emailSourceIdentifier;

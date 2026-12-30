@@ -69,7 +69,7 @@ public sealed class NotificationLogRepositoryTests : IAsyncLifetime
         // Assert — nothing was skipped
         Assert.Empty(skippedNotificationIds);
 
-        // operationId is set via updateemailnotification_v4
+        // operationId is set via updateemailnotification_v5
         await AssertPersistedEntryAsync(orderId, orderChainId, creatorName, dialogId, transmissionId, resourceId, "Email", toAddress, operationId);
     }
 

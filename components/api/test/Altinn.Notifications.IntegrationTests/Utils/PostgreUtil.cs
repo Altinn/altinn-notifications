@@ -802,7 +802,7 @@ public static class PostgreUtil
         """;
 
         const string updateEmailSql = """
-        SELECT notifications.updateemailnotification_v4(
+        SELECT notifications.updateemailnotification_v5(
             @result,
             @operationid,
             @alternateid,
@@ -967,7 +967,7 @@ public static class PostgreUtil
         """;
 
         const string updateSmsSql = """
-        SELECT notifications.updatesmsnotification_v3(
+        SELECT notifications.updatesmsnotification_v4(
             @result,
             @gatewayreference,
             @alternateid,

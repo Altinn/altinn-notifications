@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION notifications.updateemailnotification_v4(
+CREATE OR REPLACE FUNCTION notifications.updateemailnotification_v5(
     _result text,
     _operationid text,
     _alternateid uuid,
@@ -20,6 +20,13 @@ BEGIN
         RETURN QUERY SELECT NULL::uuid, false, false;
         RETURN;
     END IF;
+
+    PERFORM 1
+    FROM notifications.orders o
+    JOIN notifications.emailnotifications e ON e._orderid = o._id
+    WHERE (_alternateid IS NOT NULL AND e.alternateid = _alternateid)
+        OR (_alternateid IS NULL AND _operationid IS NOT NULL AND e.operationid = _operationid)
+    FOR UPDATE OF o;
 
     -- Lock before evaluating status precedence so concurrent updates use the latest committed row.
     RETURN QUERY
@@ -73,7 +80,7 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION notifications.updateemailnotification_v4(
+ALTER FUNCTION notifications.updateemailnotification_v5(
     _result text,
     _operationid text,
     _alternateid uuid,
@@ -82,7 +89,7 @@ ALTER FUNCTION notifications.updateemailnotification_v4(
 )
     OWNER TO platform_notifications_admin;
 
-COMMENT ON FUNCTION notifications.updateemailnotification_v4 IS
+COMMENT ON FUNCTION notifications.updateemailnotification_v5 IS
 'Updates an email notification result, resulttime, operationid, deliveryreport,
 and total_attachment_size_bytes by alternateid or operationid, with expiry validation.
 A delivery report takes precedence over a later status update without a report.

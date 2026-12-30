@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION notifications.updatesmsnotification_v3(
+CREATE OR REPLACE FUNCTION notifications.updatesmsnotification_v4(
     _result           text,
     _gatewayreference text,
     _alternateid      uuid,
@@ -17,6 +17,13 @@ BEGIN
         RETURN QUERY SELECT NULL::uuid, false, false;
         RETURN;
     END IF;
+
+    PERFORM 1
+    FROM notifications.orders o
+    JOIN notifications.smsnotifications s ON s._orderid = o._id
+    WHERE (_alternateid IS NOT NULL AND s.alternateid = _alternateid)
+        OR (_alternateid IS NULL AND _gatewayreference IS NOT NULL AND s.gatewayreference = _gatewayreference)
+    FOR UPDATE OF o;
 
     -- Single UPDATE with conditional logic based on expiry time
     RETURN QUERY
@@ -59,7 +66,7 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION notifications.updatesmsnotification_v3 IS
+COMMENT ON FUNCTION notifications.updatesmsnotification_v4 IS
 'Updates an SMS notification''s result, resulttime, gatewayreference, and deliveryreport
 by alternateid or by gatewayreference, with expiry time validation.
 

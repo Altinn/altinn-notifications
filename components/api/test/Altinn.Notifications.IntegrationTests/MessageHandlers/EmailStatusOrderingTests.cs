@@ -180,7 +180,7 @@ public class EmailStatusOrderingTests(IntegrationTestApiAsbContainersFixture fix
 
     private static NpgsqlCommand CreateUpdateCommand(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid alternateId, string operationId, bool delivery)
     {
-        var command = new NpgsqlCommand("SELECT was_updated FROM notifications.updateemailnotification_v4($1, $2, $3, $4, $5)", connection, transaction);
+        var command = new NpgsqlCommand("SELECT was_updated FROM notifications.updateemailnotification_v5($1, $2, $3, $4, $5)", connection, transaction);
         command.Parameters.AddWithValue(NpgsqlDbType.Text, delivery ? "Delivered" : "Succeeded");
         command.Parameters.AddWithValue(NpgsqlDbType.Text, operationId);
         command.Parameters.AddWithValue(NpgsqlDbType.Uuid, alternateId);
