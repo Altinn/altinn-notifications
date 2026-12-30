@@ -65,11 +65,11 @@ public class SendingServiceTests
 
         Mock<IEmailServiceClient> clientMock = new();
         clientMock.Setup(c => c.SendEmail(It.IsAny<Notifications.Email.Core.Sending.Email>(), TestContext.Current.CancellationToken))
-            .ReturnsAsync("operation-id");
+            .ReturnsAsync(id);
 
         Mock<IEmailStatusCheckDispatcher> sendingAcceptedPublisherMock = new();
         sendingAcceptedPublisherMock
-            .Setup(p => p.DispatchAsync(id, "operation-id"))
+            .Setup(p => p.DispatchAsync(id))
             .Returns(Task.CompletedTask);
 
         Mock<IEmailSendResultDispatcher> statusDispatcherMock = new();
@@ -81,7 +81,7 @@ public class SendingServiceTests
         await sendingService.SendAsync(email, TestContext.Current.CancellationToken);
 
         // Assert
-        sendingAcceptedPublisherMock.Verify(p => p.DispatchAsync(id, "operation-id"), Times.Once);
+        sendingAcceptedPublisherMock.Verify(p => p.DispatchAsync(id), Times.Once);
 
         statusDispatcherMock.VerifyNoOtherCalls();
         sendingAcceptedPublisherMock.VerifyNoOtherCalls();
@@ -190,18 +190,17 @@ public class SendingServiceTests
     {
         // Arrange
         Guid id = Guid.NewGuid();
-        const string operationId = "composed-op-id";
         const long encodedSize = 204800L;
         var attachment = new SasFileAttachmentReference { Filename = "report.pdf", MimeType = "application/pdf", SasUrl = "https://storage.example.com/report.pdf?sv=2024" };
         var email = new ComposedEmail(id, "subject", "body", "from@test.no", "to@test.no", EmailContentType.Plain, [attachment]);
 
         Mock<IEmailServiceClient> clientMock = new();
         clientMock.Setup(c => c.SendComposedEmail(It.IsAny<ComposedEmail>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ComposedEmailSendResult { OperationId = operationId, TotalAttachmentSizeBytes = encodedSize });
+            .ReturnsAsync(new ComposedEmailSendResult { AlternateId = id, TotalAttachmentSizeBytes = encodedSize });
 
         Mock<IEmailStatusCheckDispatcher> checkDispatcherMock = new();
         checkDispatcherMock
-            .Setup(d => d.DispatchAsync(id, operationId, encodedSize))
+            .Setup(d => d.DispatchAsync(id, encodedSize))
             .Returns(Task.CompletedTask);
 
         Mock<IEmailSendResultDispatcher> statusDispatcherMock = new();
@@ -213,7 +212,7 @@ public class SendingServiceTests
         await sendingService.SendComposedAsync(email, TestContext.Current.CancellationToken);
 
         // Assert
-        checkDispatcherMock.Verify(d => d.DispatchAsync(id, operationId, encodedSize), Times.Once);
+        checkDispatcherMock.Verify(d => d.DispatchAsync(id, encodedSize), Times.Once);
 
         statusDispatcherMock.VerifyNoOtherCalls();
         rateLimitDispatcherMock.VerifyNoOtherCalls();

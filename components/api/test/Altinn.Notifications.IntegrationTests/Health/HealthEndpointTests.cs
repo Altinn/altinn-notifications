@@ -1,5 +1,6 @@
 using System.Net;
 
+using Altinn.Notifications.IntegrationTests.Utils;
 using Altinn.Notifications.Shared.Health;
 
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,9 +15,10 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Health;
 
-public class HealthEndpointTests(IntegrationTestWebApplicationFactory<Program> factory) : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class HealthEndpointTests(IntegrationTestApiAsbContainersFixture fixture)
 {
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory = factory;
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
 
     [Fact]
     public async Task Ready_WithUnhealthyDependencyCheck_ReturnsOk()

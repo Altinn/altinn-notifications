@@ -1,5 +1,4 @@
 ﻿using Altinn.Notifications.Core.Enums;
-using Altinn.Notifications.Core.Models;
 using Altinn.Notifications.Core.Models.Notification;
 using Altinn.Notifications.Core.Models.NotificationLog;
 using Altinn.Notifications.Core.Models.Orders;
@@ -7,7 +6,10 @@ using Altinn.Notifications.Core.Persistence;
 using Altinn.Notifications.Persistence.Extensions;
 using Altinn.Notifications.Persistence.Repository;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Altinn.Notifications.IntegrationTests.Utils;
 
@@ -21,25 +23,105 @@ public static class PostgreUtil
     private static readonly Lazy<OrderRepository> _orderRepo = new(() =>
         (OrderRepository)ServiceUtil.GetServices([typeof(IOrderRepository)]).First(s => s is OrderRepository));
 
-    private static readonly Lazy<EmailNotificationRepository> _emailNotificationRepo = new(() =>
-        (EmailNotificationRepository)ServiceUtil.GetServices([typeof(IEmailNotificationRepository)]).First(s => s is EmailNotificationRepository));
-
-    private static readonly Lazy<SmsNotificationRepository> _smsNotificationRepo = new(() =>
-        (SmsNotificationRepository)ServiceUtil.GetServices([typeof(ISmsNotificationRepository)]).First(s => s is SmsNotificationRepository));
-
-    private static readonly Lazy<UnitOfWorkRepository> _unitOfWorkRepo = new(() => new UnitOfWorkRepository(_dataSource.Value));
-
     private static NpgsqlDataSource DataSource => _dataSource.Value;
 
     private static NpgsqlDataSource AdminDataSource => _adminDataSource.Value;
 
     private static OrderRepository OrderRepo => _orderRepo.Value;
 
-    private static EmailNotificationRepository EmailNotificationRepo => _emailNotificationRepo.Value;
+    public static async Task SetProcessingStatus(Guid orderId, OrderProcessingStatus status)
+    {
+        await RunSql(
+            "UPDATE notifications.orders SET processedstatus = @status::orderprocessingstate, processed = CURRENT_TIMESTAMP WHERE alternateid = @orderId",
+            new NpgsqlParameter("@status", status.ToString()),
+            new NpgsqlParameter("@orderId", orderId));
+    }
 
-    private static SmsNotificationRepository SmsNotificationRepo => _smsNotificationRepo.Value;
+    public static async Task InsertEmailNotification(EmailNotification notification, DateTime expiry)
+    {
+        await using NpgsqlConnection connection = await DataSource.OpenConnectionAsync();
+        await using NpgsqlCommand pgcom = new(
+            """
+            CALL notifications.insertemailnotification_v3(
+                @orderid, @alternateid, @recipientorgno, @recipientnin, @toaddress,
+                @customizedbody, @customizedsubject, @result, @resulttime, @expirytime,
+                @iscomposed, @sendingtimepolicy)
+            """,
+            connection);
 
-    private static UnitOfWorkRepository UnitOfWorkRepo => _unitOfWorkRepo.Value;
+        await using NpgsqlCommand valueCommand = new(
+            """
+            SELECT _id,
+                   CASE WHEN type = 'Composed'::notificationordertype THEN true ELSE false END,
+                   CASE WHEN (notificationorder ->> 'EmailSendingTimePolicy')::int = 2 THEN 2 ELSE 1 END
+            FROM notifications.orders
+            WHERE alternateid = @orderAlternateId
+            """,
+            connection);
+        valueCommand.Parameters.AddWithValue("@orderAlternateId", notification.OrderId);
+        await using NpgsqlDataReader reader = await valueCommand.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException($"Order {notification.OrderId} not found");
+        }
+
+        pgcom.Parameters.AddWithValue("@orderid", reader.GetInt64(0));
+        pgcom.Parameters.AddWithValue("@alternateid", notification.Id);
+        pgcom.Parameters.AddWithValue("@recipientorgno", (object?)notification.Recipient.OrganizationNumber ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@recipientnin", (object?)notification.Recipient.NationalIdentityNumber ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@toaddress", notification.Recipient.ToAddress);
+        pgcom.Parameters.AddWithValue("@customizedbody", (object?)notification.Recipient.CustomizedBody ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@customizedsubject", (object?)notification.Recipient.CustomizedSubject ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@result", notification.SendResult.Result.ToString());
+        pgcom.Parameters.AddWithValue("@resulttime", notification.SendResult.ResultTime);
+        pgcom.Parameters.AddWithValue("@expirytime", expiry);
+        pgcom.Parameters.AddWithValue("@iscomposed", reader.GetBoolean(1));
+        pgcom.Parameters.AddWithValue("@sendingtimepolicy", (short)reader.GetInt32(2));
+
+        await reader.DisposeAsync();
+        await pgcom.ExecuteNonQueryAsync();
+    }
+
+    public static async Task InsertSmsNotification(SmsNotification notification, DateTime expiry)
+    {
+        await using NpgsqlConnection connection = await DataSource.OpenConnectionAsync();
+        await using NpgsqlCommand pgcom = new(
+            """
+            CALL notifications.insertsmsnotification_v3(
+                @orderid, @alternateid, @recipientorgno, @recipientnin, @mobilenumber,
+                @customizedbody, @result, @resulttime, @expirytime, @sendingtimepolicy)
+            """,
+            connection);
+
+        await using NpgsqlCommand valueCommand = new(
+            """
+            SELECT _id,
+                   CASE WHEN COALESCE(notificationorder ->> 'sendingTimePolicy', notificationorder ->> 'SendingTimePolicy')::int = 1 THEN 1 ELSE 2 END
+            FROM notifications.orders
+            WHERE alternateid = @orderAlternateId
+            """,
+            connection);
+        valueCommand.Parameters.AddWithValue("@orderAlternateId", notification.OrderId);
+        await using NpgsqlDataReader reader = await valueCommand.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException($"Order {notification.OrderId} not found");
+        }
+
+        pgcom.Parameters.AddWithValue("@orderid", reader.GetInt64(0));
+        pgcom.Parameters.AddWithValue("@alternateid", notification.Id);
+        pgcom.Parameters.AddWithValue("@recipientorgno", (object?)notification.Recipient.OrganizationNumber ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@recipientnin", (object?)notification.Recipient.NationalIdentityNumber ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@mobilenumber", notification.Recipient.MobileNumber);
+        pgcom.Parameters.AddWithValue("@customizedbody", (object?)notification.Recipient.CustomizedBody ?? DBNull.Value);
+        pgcom.Parameters.AddWithValue("@result", notification.SendResult.Result.ToString());
+        pgcom.Parameters.AddWithValue("@resulttime", notification.SendResult.ResultTime);
+        pgcom.Parameters.AddWithValue("@expirytime", expiry);
+        pgcom.Parameters.AddWithValue("@sendingtimepolicy", (short)reader.GetInt32(1));
+
+        await reader.DisposeAsync();
+        await pgcom.ExecuteNonQueryAsync();
+    }
 
     public static async Task<Guid> PopulateDBWithEmailOrderAndReturnId(string? sendersReference = null)
     {
@@ -99,17 +181,16 @@ public static class PostgreUtil
         e.Recipient.ToAddress = toAddress;
 
         await OrderRepo.Create(o);
-        await OrderRepo.SetProcessingStatus(o.Id, OrderProcessingStatus.Processing);
-        await EmailNotificationRepo.AddNotification(e, DateTime.UtcNow.AddDays(1));
-        await OrderRepo.SetProcessingStatus(o.Id, OrderProcessingStatus.Processed);
+        await SetProcessingStatus(o.Id, OrderProcessingStatus.Processing);
+        await InsertEmailNotification(e, DateTime.UtcNow.AddDays(1));
+        await SetProcessingStatus(o.Id, OrderProcessingStatus.Processed);
         return (o, e);
     }
 
     public static async Task<(NotificationOrder Order, EmailNotification EmailNotification)> PopulateDBWithOrderAndEmailNotification(
-        string? sendersReference = null, 
-        bool simulateCronJob = false, 
+        string? sendersReference = null,
+        bool simulateCronJob = false,
         bool simulateConsumers = false,
-        bool forceSendersReferenceToBeNull = false,
         SendingTimePolicy? emailSendingTimePolicy = null,
         SendingTimePolicy? smsSendingTimePolicy = null,
         EmailNotificationResultType? resultType = null)
@@ -119,12 +200,6 @@ public static class PostgreUtil
         if (sendersReference != null)
         {
             o.SendersReference = sendersReference;
-        }
-
-        if (forceSendersReferenceToBeNull)
-        {
-            // Force the senders reference to be null, even if a value is provided
-            o.SendersReference = null;
         }
 
         if (resultType.HasValue)
@@ -141,20 +216,20 @@ public static class PostgreUtil
         if (simulateCronJob && simulateConsumers)
         {
             await OrderRepo.Create(o);
-            await OrderRepo.SetProcessingStatus(o.Id, OrderProcessingStatus.Processing);
-            await EmailNotificationRepo.AddNotification(e, DateTime.UtcNow.AddDays(1));
-            await OrderRepo.SetProcessingStatus(o.Id, OrderProcessingStatus.Processed);
+            await SetProcessingStatus(o.Id, OrderProcessingStatus.Processing);
+            await InsertEmailNotification(e, DateTime.UtcNow.AddDays(1));
+            await SetProcessingStatus(o.Id, OrderProcessingStatus.Processed);
         }
         else if (simulateCronJob && !simulateConsumers)
         {
             await OrderRepo.Create(o);
-            await OrderRepo.SetProcessingStatus(o.Id, OrderProcessingStatus.Processing);
-            await EmailNotificationRepo.AddNotification(e, DateTime.UtcNow.AddDays(1));
+            await SetProcessingStatus(o.Id, OrderProcessingStatus.Processing);
+            await InsertEmailNotification(e, DateTime.UtcNow.AddDays(1));
         }
         else
         {
             await OrderRepo.Create(o);
-            await EmailNotificationRepo.AddNotification(e, DateTime.UtcNow.AddDays(1));
+            await InsertEmailNotification(e, DateTime.UtcNow.AddDays(1));
         }
 
         return (o, e);
@@ -170,7 +245,7 @@ public static class PostgreUtil
         }
 
         await OrderRepo.Create(o);
-        await EmailNotificationRepo.AddNotification(e, DateTime.UtcNow.AddDays(1));
+        await InsertEmailNotification(e, DateTime.UtcNow.AddDays(1));
 
         return o;
     }
@@ -204,23 +279,22 @@ public static class PostgreUtil
         if (simulateCronJob && simulateConsumers)
         {
             await OrderRepo.Create(order);
-            await OrderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
-            await SmsNotificationRepo.AddNotification(smsNotification, DateTime.UtcNow.AddDays(1));
-            await OrderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processed);
+            await SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+            await InsertSmsNotification(smsNotification, DateTime.UtcNow.AddDays(1));
+            await SetProcessingStatus(order.Id, OrderProcessingStatus.Processed);
         }
         else if (simulateCronJob && !simulateConsumers)
         {
             await OrderRepo.Create(order);
-            await OrderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
-            await SmsNotificationRepo.AddNotification(smsNotification, DateTime.UtcNow.AddDays(1));
+            await SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+            await InsertSmsNotification(smsNotification, DateTime.UtcNow.AddDays(1));
         }
         else
         {
             await OrderRepo.Create(order);
-            await SmsNotificationRepo.AddNotification(smsNotification, DateTime.UtcNow.AddDays(1));
+            await InsertSmsNotification(smsNotification, DateTime.UtcNow.AddDays(1));
         }
 
-        await RefreshMaterializedViews();
         return (order, smsNotification);
     }
 
@@ -232,7 +306,7 @@ public static class PostgreUtil
         var timeStamp = timestamp ?? DateTime.UtcNow;
         order.RequestedSendTime = timeStamp;
         smsNotificationFirst.RequestedSendTime = timeStamp;
-        smsNotificationFirst.SendResult = new(SmsNotificationResultType.Sending, timeStamp);
+        smsNotificationFirst.SendResult = new(SmsNotificationResultType.Delivered, timeStamp);
         smsNotificationFirst.OrderId = order.Id;
 
         var smsNotificationSecond = new SmsNotification()
@@ -244,7 +318,7 @@ public static class PostgreUtil
             {
                 MobileNumber = smsNotificationFirst.Recipient.MobileNumber,
             },
-            SendResult = new(SmsNotificationResultType.Sending, timeStamp)
+            SendResult = new(SmsNotificationResultType.Delivered, timeStamp)
         };
 
         var emailNotificationFirst = new EmailNotification()
@@ -256,7 +330,7 @@ public static class PostgreUtil
             {
                 ToAddress = "noreply@altinn.no"
             },
-            SendResult = new(EmailNotificationResultType.Sending, timeStamp)
+            SendResult = new(EmailNotificationResultType.Delivered, timeStamp)
         };
 
         var emailNotificationSecond = new EmailNotification()
@@ -268,35 +342,17 @@ public static class PostgreUtil
             {
                 ToAddress = "noreply@altinn.no"
             },
-            SendResult = new(EmailNotificationResultType.Sending, timeStamp),
+            SendResult = new(EmailNotificationResultType.Delivered, timeStamp),
         };
 
         await OrderRepo.Create(order);
-        await OrderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
-        await SmsNotificationRepo.AddNotification(smsNotificationFirst, DateTime.UtcNow.AddDays(1));
-        await SmsNotificationRepo.AddNotification(smsNotificationSecond, DateTime.UtcNow.AddDays(1));
-        await EmailNotificationRepo.AddNotification(emailNotificationFirst, DateTime.UtcNow.AddDays(1));
-        await EmailNotificationRepo.AddNotification(emailNotificationSecond, DateTime.UtcNow.AddDays(1));
+        await SetProcessingStatus(order.Id, OrderProcessingStatus.Processing);
+        await InsertSmsNotification(smsNotificationFirst, DateTime.UtcNow.AddDays(1));
+        await InsertSmsNotification(smsNotificationSecond, DateTime.UtcNow.AddDays(1));
+        await InsertEmailNotification(emailNotificationFirst, DateTime.UtcNow.AddDays(1));
+        await InsertEmailNotification(emailNotificationSecond, DateTime.UtcNow.AddDays(1));
 
-        UnitOfWork unitOfWork = await UnitOfWorkRepo.StartUnitOfWork();
-        await EmailNotificationRepo.UpdateSendStatusAsync(unitOfWork, emailNotificationFirst.Id, EmailNotificationResultType.Delivered);
-        await UnitOfWorkRepo.CommitUnitOfWork(unitOfWork);
-
-        unitOfWork = await UnitOfWorkRepo.StartUnitOfWork();
-        await EmailNotificationRepo.UpdateSendStatusAsync(unitOfWork, emailNotificationSecond.Id, EmailNotificationResultType.Delivered);
-        await UnitOfWorkRepo.CommitUnitOfWork(unitOfWork);
-
-        unitOfWork = await UnitOfWorkRepo.StartUnitOfWork();
-        await SmsNotificationRepo.UpdateSendStatusAsync(unitOfWork, smsNotificationFirst.Id, SmsNotificationResultType.Delivered);
-        await UnitOfWorkRepo.CommitUnitOfWork(unitOfWork);
-
-        unitOfWork = await UnitOfWorkRepo.StartUnitOfWork();
-        await SmsNotificationRepo.UpdateSendStatusAsync(unitOfWork, smsNotificationSecond.Id, SmsNotificationResultType.Delivered);
-        await UnitOfWorkRepo.CommitUnitOfWork(unitOfWork);
-
-        await OrderRepo.SetProcessingStatus(order.Id, OrderProcessingStatus.Processed);
-
-        await RefreshMaterializedViews();
+        await SetProcessingStatus(order.Id, OrderProcessingStatus.Processed);
         return order;
     }
 
@@ -337,18 +393,22 @@ public static class PostgreUtil
     /// Retries <paramref name="action"/> up to 3 times when a PostgreSQL deadlock (40P01) is detected,
     /// with a short back-off between attempts. PostgreSQL expects callers to retry on deadlock.
     /// </summary>
-    private static async Task ExecuteWithDeadlockRetryAsync(Func<Task> action, int maxRetries = 3)
+    private static async Task ExecuteWithDeadlockRetryAsync(Func<Task> action, int maxAttempts = 3)
     {
-        for (int attempt = 1; attempt <= maxRetries; attempt++)
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
             try
             {
                 await action();
                 return;
             }
-            catch (Npgsql.PostgresException ex) when (ex.SqlState == "40P01" && attempt < maxRetries)
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "40P01" && attempt < maxAttempts)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(100 * attempt));
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == "40P01")
+            {
+                throw;
             }
         }
     }
@@ -434,7 +494,10 @@ public static class PostgreUtil
         await using NpgsqlCommand pgcom = DataSource.CreateCommand(query);
 
         await using NpgsqlDataReader reader = await pgcom.ExecuteReaderAsync();
-        await reader.ReadAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException("SQL scalar query returned no row.");
+        }
 
         T result = reader.GetValue<T>(0);
         return result;
@@ -450,7 +513,32 @@ public static class PostgreUtil
         }
 
         await using NpgsqlDataReader reader = await pgcom.ExecuteReaderAsync();
-        await reader.ReadAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException("SQL scalar query returned no row.");
+        }
+
+        T result = reader.GetValue<T>(0);
+        return result;
+    }
+
+    public static async Task<T> RunSqlReturnOutput<T>(
+        string query,
+        CancellationToken cancellationToken,
+        params NpgsqlParameter[] parameters)
+    {
+        await using NpgsqlCommand pgcom = DataSource.CreateCommand(query);
+
+        if (parameters.Length > 0)
+        {
+            pgcom.Parameters.AddRange(parameters);
+        }
+
+        await using NpgsqlDataReader reader = await pgcom.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            throw new InvalidOperationException("SQL scalar query returned no row.");
+        }
 
         T result = reader.GetValue<T>(0);
         return result;
@@ -471,13 +559,13 @@ public static class PostgreUtil
         return result?.ToString();
     }
 
-    public static async Task RunSql(string query)
+    public static async Task<int> RunSql(string query)
     {
         await using NpgsqlCommand pgcom = DataSource.CreateCommand(query);
-        await pgcom.ExecuteNonQueryAsync();
+        return await pgcom.ExecuteNonQueryAsync();
     }
 
-    public static async Task RunSql(string query, params NpgsqlParameter[] parameters)
+    public static async Task<int> RunSql(string query, params NpgsqlParameter[] parameters)
     {
         await using NpgsqlCommand pgcom = DataSource.CreateCommand(query);
 
@@ -486,7 +574,7 @@ public static class PostgreUtil
             pgcom.Parameters.AddRange(parameters);
         }
 
-        await pgcom.ExecuteNonQueryAsync();
+        return await pgcom.ExecuteNonQueryAsync();
     }
 
     public static async Task InsertServiceOwnerSender(string serviceOwner, string addressTypeName, string senderAddress)
@@ -970,7 +1058,12 @@ public static class PostgreUtil
     /// </summary>
     public static async Task<HashSet<string>> GetEnumLabels(string typeName)
     {
-        const string sql = "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON e.enumtypid = t.oid WHERE t.typname = @typeName";
+        const string sql = """
+            SELECT e.enumlabel
+            FROM pg_enum e
+            JOIN pg_type t ON e.enumtypid = t.oid
+            WHERE t.oid = to_regtype(@typeName)
+            """;
 
         await using NpgsqlCommand cmd = DataSource.CreateCommand(sql);
         cmd.Parameters.AddWithValue("@typeName", typeName);
@@ -1062,5 +1155,494 @@ public static class PostgreUtil
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// Creates an order and email notification through the factory's DI-resolved repositories and data source,
+    /// simulating the full cron job and consumer flow.
+    /// </summary>
+    public static async Task<(NotificationOrder Order, EmailNotification Notification)> PopulateDBWithOrderAndEmailNotification(
+        IntegrationTestWebApplicationFactory factory,
+        string? toAddress = null,
+        DateTime? expiry = null)
+    {
+        (NotificationOrder order, EmailNotification notification) = TestdataUtil.GetOrderAndEmailNotification();
+
+        if (toAddress != null)
+        {
+            notification.Recipient.ToAddress = toAddress;
+        }
+
+        using var scope = factory.Host.Services.CreateScope();
+        var orderRepo = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+        var dataSource = scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>();
+
+        await orderRepo.Create(order);
+        await using (NpgsqlCommand pgcom = dataSource.CreateCommand("UPDATE notifications.orders SET processedstatus = 'Processing'::orderprocessingstate, processed = CURRENT_TIMESTAMP WHERE alternateid = @orderId"))
+        {
+            pgcom.Parameters.AddWithValue("@orderId", order.Id);
+            await pgcom.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            await InsertEmailNotificationAsync(dataSource, order, notification, expiry ?? DateTime.UtcNow.AddDays(1));
+        }
+        catch
+        {
+            await using NpgsqlCommand cleanupCommand = dataSource.CreateCommand(
+                "DELETE FROM notifications.orders WHERE alternateid = @orderId");
+            cleanupCommand.Parameters.AddWithValue("@orderId", order.Id);
+            await cleanupCommand.ExecuteNonQueryAsync();
+            throw;
+        }
+
+        return (order, notification);
+    }
+
+    /// <summary>
+    /// Creates an order and SMS notification through the factory's DI-resolved repositories and data source.
+    /// </summary>
+    public static async Task<(NotificationOrder Order, SmsNotification Notification)> PopulateDBWithOrderAndSmsNotification(
+        IntegrationTestWebApplicationFactory factory,
+        DateTime? expiry = null)
+    {
+        (NotificationOrder order, SmsNotification notification) = TestdataUtil.GetOrderAndSmsNotification();
+
+        using var scope = factory.Host.Services.CreateScope();
+        var orderRepo = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+        var dataSource = scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>();
+
+        await orderRepo.Create(order);
+        await using (NpgsqlCommand pgcom = dataSource.CreateCommand("UPDATE notifications.orders SET processedstatus = 'Processing'::orderprocessingstate, processed = CURRENT_TIMESTAMP WHERE alternateid = @orderId"))
+        {
+            pgcom.Parameters.AddWithValue("@orderId", order.Id);
+            await pgcom.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            await InsertSmsNotificationAsync(dataSource, order, notification, expiry ?? DateTime.UtcNow.AddDays(1));
+        }
+        catch
+        {
+            await using NpgsqlCommand cleanupCommand = dataSource.CreateCommand(
+                "DELETE FROM notifications.orders WHERE alternateid = @orderId");
+            cleanupCommand.Parameters.AddWithValue("@orderId", order.Id);
+            await cleanupCommand.ExecuteNonQueryAsync();
+            throw;
+        }
+
+        return (order, notification);
+    }
+
+    /// <summary>
+    /// Updates the send status of an email notification.
+    /// </summary>
+    public static async Task UpdateEmailSendStatus(
+        IntegrationTestWebApplicationFactory factory,
+        Guid notificationId,
+        EmailNotificationResultType resultType,
+        string? operationId = null)
+    {
+        using var scope = factory.Host.Services.CreateScope();
+        var emailRepo = scope.ServiceProvider.GetRequiredService<IEmailNotificationRepository>();
+        var unitOfWorkRepo = scope.ServiceProvider.GetRequiredService<IUnitOfWorkRepository>();
+        var unitOfWork = await unitOfWorkRepo.StartUnitOfWork();
+        try
+        {
+            await emailRepo.UpdateSendStatusAsync(unitOfWork, notificationId, resultType, operationId);
+            await unitOfWorkRepo.CommitUnitOfWork(unitOfWork);
+        }
+        catch
+        {
+            await unitOfWorkRepo.RollbackUnitOfWork(unitOfWork);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Updates the send status of an SMS notification, simulating the SMS service having accepted the message.
+    /// Sets the gateway reference so that the delivery report handler can find the notification.
+    /// </summary>
+    public static async Task UpdateSmsSendStatus(
+        IntegrationTestWebApplicationFactory factory,
+        Guid notificationId,
+        SmsNotificationResultType resultType,
+        string? gatewayReference = null)
+    {
+        using var scope = factory.Host.Services.CreateScope();
+        var smsRepo = scope.ServiceProvider.GetRequiredService<ISmsNotificationRepository>();
+        var unitOfWorkRepo = scope.ServiceProvider.GetRequiredService<IUnitOfWorkRepository>();
+        var unitOfWork = await unitOfWorkRepo.StartUnitOfWork();
+        try
+        {
+            await smsRepo.UpdateSendStatusAsync(unitOfWork, notificationId, resultType, gatewayReference);
+            await unitOfWorkRepo.CommitUnitOfWork(unitOfWork);
+        }
+        catch
+        {
+            await unitOfWorkRepo.RollbackUnitOfWork(unitOfWork);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Executes a raw SQL query against the database identified by the connection string.
+    /// </summary>
+    public static async Task RunSql(string connectionString, string sql, params NpgsqlParameter[] parameters)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+
+        if (parameters.Length > 0)
+        {
+            cmd.Parameters.AddRange(parameters);
+        }
+
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Executes a raw SQL query against the database identified by the connection string and returns a scalar value.
+    /// </summary>
+    public static async Task<T> RunSqlReturnOutput<T>(string connectionString, string sql, params NpgsqlParameter[] parameters)
+    {
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+
+        if (parameters.Length > 0)
+        {
+            cmd.Parameters.AddRange(parameters);
+        }
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            throw new InvalidOperationException("Query returned no rows.");
+        }
+
+        if (await reader.IsDBNullAsync(0))
+        {
+            var type = typeof(T);
+            bool isNullable = !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
+
+            if (!isNullable)
+            {
+                throw new InvalidOperationException(
+                    $"Column 0 is NULL but T is non-nullable value type '{type.Name}'. " +
+                    $"Use '{type.Name}?' if a NULL result is expected.");
+            }
+
+            return default!;
+        }
+
+        return await reader.GetFieldValueAsync<T>(0);
+    }
+
+    /// <summary>
+    /// Looks up a dead delivery report by the operationId stored in the JSONB deliveryreport column.
+    /// Used to verify <see cref="Altinn.Notifications.Shared.Commands.EmailSendResultCommand"/> payloads
+    /// that were saved when an unrecognized SendResult was encountered.
+    /// </summary>
+    public static async Task<DeadDeliveryReportRow?> GetDeadDeliveryReportByOperationId(string connectionString, string operationId)
+    {
+        const string sql = """
+            SELECT id, channel, reason, attemptcount, resolved, firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE deliveryreport ->> 'operationId' = @operationId
+            ORDER BY id DESC
+            LIMIT 1
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("operationId", operationId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? await ReadDeadDeliveryReportRow(reader) : null;
+    }
+
+    /// <summary>
+    /// Looks up a dead delivery report by the gatewayReference stored in the JSONB deliveryreport column.
+    /// </summary>
+    public static async Task<DeadDeliveryReportRow?> GetDeadDeliveryReportByGatewayReference(string connectionString, string gatewayReference)
+    {
+        const string sql = """
+            SELECT id, channel, reason, attemptcount, resolved, firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE deliveryreport ->> 'gatewayReference' = @ref
+            ORDER BY id DESC
+            LIMIT 1
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("ref", gatewayReference);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? await ReadDeadDeliveryReportRow(reader) : null;
+    }
+
+    /// <summary>
+    /// Looks up a dead delivery report by the messageId stored in the JSONB deliveryreport column.
+    /// </summary>
+    public static async Task<DeadDeliveryReportRow?> GetDeadDeliveryReportByMessageId(string connectionString, string messageId)
+    {
+        const string sql = """
+            SELECT id, channel, reason, attemptcount, resolved, firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE deliveryreport ->> 'messageId' = @messageId
+            ORDER BY id DESC
+            LIMIT 1
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("messageId", messageId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? await ReadDeadDeliveryReportRow(reader) : null;
+    }
+
+    /// <summary>
+    /// Looks up the most recent dead delivery report with the given reason.
+    /// Useful when no natural key (gatewayReference, operationId) is available in the payload.
+    /// </summary>
+    public static async Task<DeadDeliveryReportRow?> GetLatestDeadDeliveryReportByReason(
+        string connectionString,
+        string reason,
+        DeliveryReportChannel? channel = null)
+    {
+        const string sql = """
+            SELECT id, channel, reason, attemptcount, resolved, firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE reason = @reason
+              AND (@channel IS NULL OR channel = @channel)
+            ORDER BY id DESC
+            LIMIT 1
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("reason", reason);
+        cmd.Parameters.AddWithValue(
+            "channel",
+            channel.HasValue ? (object)(short)channel.Value : DBNull.Value);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? await ReadDeadDeliveryReportRow(reader) : null;
+    }
+
+    public static async Task<long> GetMaxDeadDeliveryReportId(string connectionString)
+    {
+        const string sql = "SELECT COALESCE(MAX(id), 0) FROM notifications.deaddeliveryreports";
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        return await cmd.ExecuteScalarAsync() is long id ? id : 0;
+    }
+
+    public static async Task<DeadDeliveryReportRow?> GetLatestDeadDeliveryReportByReasonAfterId(
+        string connectionString,
+        string reason,
+        DeliveryReportChannel channel,
+        long minimumId)
+    {
+        const string sql = """
+            SELECT id, channel, reason, attemptcount, resolved, firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE reason = @reason
+              AND channel = @channel
+              AND id > @minimumId
+            ORDER BY id DESC
+            LIMIT 1
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("reason", reason);
+        cmd.Parameters.AddWithValue("channel", (short)channel);
+        cmd.Parameters.AddWithValue("minimumId", minimumId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? await ReadDeadDeliveryReportRow(reader) : null;
+    }
+
+    /// <summary>
+    /// Deletes a dead delivery report by its primary key ID.
+    /// </summary>
+    public static async Task<bool> DeleteDeadDeliveryReportById(string connectionString, long id)
+    {
+        const string sql = """
+            DELETE FROM notifications.deaddeliveryreports WHERE id = @id
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("id", id);
+
+        var rowsAffected = await cmd.ExecuteNonQueryAsync();
+        return rowsAffected > 0;
+    }
+
+    /// <summary>
+    /// Returns the firstseen and lastattempt timestamps for a dead delivery report
+    /// identified by its messageId.
+    /// </summary>
+    public static async Task<(DateTime FirstSeen, DateTime LastAttempt)?> GetDeadDeliveryReportTimestampsAsync(
+        string connectionString,
+        string messageId)
+    {
+        const string sql = """
+            SELECT firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE deliveryreport ->> 'messageId' = @messageId
+            ORDER BY id DESC
+            LIMIT 1
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("messageId", messageId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            return null;
+        }
+
+        return (
+            FirstSeen: await reader.GetFieldValueAsync<DateTime>(0),
+            LastAttempt: await reader.GetFieldValueAsync<DateTime>(1));
+    }
+
+    public static async Task<(DateTime FirstSeen, DateTime LastAttempt)?> GetDeadDeliveryReportTimestampsAsync(
+        string connectionString,
+        long id)
+    {
+        const string sql = """
+            SELECT firstseen, lastattempt
+            FROM notifications.deaddeliveryreports
+            WHERE id = @id
+            """;
+
+        await using var dataSource = NpgsqlDataSource.Create(connectionString);
+        await using var cmd = dataSource.CreateCommand(sql);
+        cmd.Parameters.AddWithValue("id", id);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+        {
+            return null;
+        }
+
+        return (
+            FirstSeen: await reader.GetFieldValueAsync<DateTime>(0),
+            LastAttempt: await reader.GetFieldValueAsync<DateTime>(1));
+    }
+
+    private static async Task InsertEmailNotificationAsync(NpgsqlDataSource dataSource, NotificationOrder order, EmailNotification notification, DateTime expiry)
+    {
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync();
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            if (!order.InternalId.HasValue)
+            {
+                throw new InvalidOperationException($"Order {order.Id} has no internal database identifier.");
+            }
+
+            short sendingTimePolicy = (short)((order.EmailSendingTimePolicy ?? SendingTimePolicy.Anytime) == SendingTimePolicy.Daytime ? 2 : 1);
+
+            await using NpgsqlCommand pgcom = new(
+                "CALL notifications.insertemailnotification_v3($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+                connection,
+                transaction);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, order.InternalId.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.Id);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.OrganizationNumber ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.NationalIdentityNumber ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.Recipient.ToAddress);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.CustomizedBody ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.CustomizedSubject ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.SendResult.Result.ToString());
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, expiry);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Boolean, order.Type == OrderType.Composed);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy);
+            await pgcom.ExecuteNonQueryAsync();
+
+            await using NpgsqlCommand statusCommand = new(
+                "UPDATE notifications.orders SET processedstatus = 'Processed'::orderprocessingstate, processed = CURRENT_TIMESTAMP WHERE alternateid = @orderId",
+                connection,
+                transaction);
+            statusCommand.Parameters.AddWithValue("@orderId", order.Id);
+            await statusCommand.ExecuteNonQueryAsync();
+
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    private static async Task InsertSmsNotificationAsync(NpgsqlDataSource dataSource, NotificationOrder order, SmsNotification notification, DateTime expiry)
+    {
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync();
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
+        try
+        {
+            if (!order.InternalId.HasValue)
+            {
+                throw new InvalidOperationException($"Order {order.Id} has no internal database identifier.");
+            }
+
+            short sendingTimePolicy = (short)((order.SmsSendingTimePolicy ?? SendingTimePolicy.Daytime) == SendingTimePolicy.Anytime ? 1 : 2);
+
+            await using NpgsqlCommand pgcom = new(
+                "CALL notifications.insertsmsnotification_v3($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+                connection,
+                transaction);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Bigint, order.InternalId.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Uuid, notification.Id);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.OrganizationNumber ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.NationalIdentityNumber ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.Recipient.MobileNumber);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)notification.Recipient.CustomizedBody ?? DBNull.Value);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Text, notification.SendResult.Result.ToString());
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, notification.SendResult.ResultTime);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, expiry);
+            pgcom.Parameters.AddWithValue(NpgsqlDbType.Smallint, sendingTimePolicy);
+            await pgcom.ExecuteNonQueryAsync();
+
+            await using NpgsqlCommand statusCommand = new(
+                "UPDATE notifications.orders SET processedstatus = 'Processed'::orderprocessingstate, processed = CURRENT_TIMESTAMP WHERE alternateid = @orderId",
+                connection,
+                transaction);
+            statusCommand.Parameters.AddWithValue("@orderId", order.Id);
+            await statusCommand.ExecuteNonQueryAsync();
+
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    private static async Task<DeadDeliveryReportRow> ReadDeadDeliveryReportRow(NpgsqlDataReader reader)
+    {
+        return new DeadDeliveryReportRow(
+            Id: await reader.GetFieldValueAsync<long>(0),
+            Channel: (DeliveryReportChannel)await reader.GetFieldValueAsync<short>(1),
+            Reason: await reader.IsDBNullAsync(2) ? null : await reader.GetFieldValueAsync<string>(2),
+            AttemptCount: await reader.GetFieldValueAsync<int>(3),
+            Resolved: await reader.GetFieldValueAsync<bool>(4),
+            FirstSeen: await reader.IsDBNullAsync(5) ? null : await reader.GetFieldValueAsync<DateTime>(5),
+            LastAttempt: await reader.IsDBNullAsync(6) ? null : await reader.GetFieldValueAsync<DateTime>(6));
     }
 }

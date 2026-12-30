@@ -1,5 +1,4 @@
-﻿using Altinn.Notifications.IntegrationTests.Utils;
-using Altinn.Notifications.Persistence.Health;
+﻿using Altinn.Notifications.Persistence.Health;
 
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -9,9 +8,9 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.Persistence;
 
-public sealed class PostgresHealthCheckTests(TestDatabaseFixture database) : IAsyncDisposable
+public sealed class PostgresHealthCheckTests(IntegrationTestApiAsbContainersFixture fixture) : IAsyncDisposable
 {
-    private readonly NpgsqlDataSource _dataSource = NpgsqlDataSource.Create(database.ConnectionString);
+    private readonly NpgsqlDataSource _dataSource = NpgsqlDataSource.Create(fixture.PostgresConnectionString);
 
     [Fact]
     public async Task CheckHealthAsync_ReturnsHealthyResult()

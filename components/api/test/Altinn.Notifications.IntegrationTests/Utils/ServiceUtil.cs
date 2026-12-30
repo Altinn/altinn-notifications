@@ -24,6 +24,37 @@ public static class ServiceUtil
     private static NpgsqlDataSource? _sharedDataSource;
     private static NpgsqlDataSource? _sharedAdminDataSource;
     private static ServiceProvider? _sharedServiceProvider;
+    private static Dictionary<string, string?> _databaseOverrides = [];
+
+    /// <summary>
+    /// Points the database settings used by these utilities at the given (containerized) PostgreSQL instance.
+    /// </summary>
+    /// <param name="connectionString">Connection string with sufficient privileges to migrate and use the database.</param>
+    public static void UseDatabase(string connectionString)
+    {
+        lock (_lock)
+        {
+            _databaseOverrides = new Dictionary<string, string?>
+            {
+                ["PostgreSQLSettings:ConnectionString"] = connectionString,
+                ["PostgreSQLSettings:AdminConnectionString"] = connectionString,
+                ["PostgreSQLSettings:NotificationsDbAdminPwd"] = string.Empty,
+                ["PostgreSQLSettings:NotificationsDbPwd"] = string.Empty
+            };
+        }
+    }
+
+    /// <summary>
+    /// Gets the configuration overrides that point a test host at the shared test database.
+    /// </summary>
+    /// <returns>The configuration overrides, or an empty collection if no database has been configured.</returns>
+    public static IReadOnlyDictionary<string, string?> GetDatabaseOverrides()
+    {
+        lock (_lock)
+        {
+            return new Dictionary<string, string?>(_databaseOverrides);
+        }
+    }
 
     // Tracks every custom config ServiceProvider created for env-variable overrides.
     // Disposed together during teardown to avoid leaking IDisposable singletons.
@@ -80,9 +111,9 @@ public static class ServiceUtil
     {
         var builder = new ConfigurationBuilder()
             .AddJsonFile("appsettings.json")
-            .AddJsonFile("appsettings.IntegrationTest.json")
-            .AddEnvironmentVariables()
-            .AddInMemoryCollection(TestDatabaseFixture.ConfigOverrides);
+            .AddJsonFile("appsettings.integrationtest.json")
+            .AddInMemoryCollection(GetDatabaseOverrides())
+            .AddEnvironmentVariables();
 
         if (envVariables != null)
         {
@@ -146,8 +177,8 @@ public static class ServiceUtil
 
     /// <summary>
     /// Runs Yuniql database migrations at most once per test run, before any test executes.
-    /// Called from <see cref="TestDatabaseFixture"/> so that parallel test hosts never race on
-    /// creating the schema against the empty database in the container.
+    /// Called from the assembly fixture so that parallel test hosts never race on creating
+    /// the schema against an empty database (e.g. on a fresh CI database).
     /// </summary>
     public static void EnsureDatabaseMigrated()
     {

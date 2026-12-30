@@ -1,7 +1,6 @@
 ﻿using Altinn.Notifications.Core.Enums;
 using Altinn.Notifications.Core.Exceptions;
 using Altinn.Notifications.Core.Models;
-using Altinn.Notifications.Core.Models.Notification;
 
 namespace Altinn.Notifications.Core.Persistence;
 
@@ -10,14 +9,6 @@ namespace Altinn.Notifications.Core.Persistence;
 /// </summary>
 public interface ISmsNotificationRepository : INotificationRepository
 {
-    /// <summary>
-    /// Adds a new SMS notification to the database.
-    /// </summary>
-    /// <param name="notification">The SMS notification to be added.</param>
-    /// <param name="expiry">The expiration date and time of the notification.</param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    Task AddNotification(SmsNotification notification, DateTime expiry);
-
     /// <summary>
     /// Retrieves the next pending SMS notification that is eligible under the specified sending time policy.
     /// </summary>

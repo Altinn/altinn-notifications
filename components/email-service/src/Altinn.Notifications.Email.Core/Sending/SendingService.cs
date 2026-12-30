@@ -30,12 +30,12 @@ public class SendingService(
     /// <inheritdoc/>
     public async Task SendAsync(Email email, CancellationToken cancellationToken = default)
     {
-        Result<string, EmailClientErrorResponse> result = await _emailServiceClient.SendEmail(email, cancellationToken);
+        Result<Guid, EmailClientErrorResponse> result = await _emailServiceClient.SendEmail(email, cancellationToken);
 
         await result.Match(
-            async operationId =>
+            async alternateId =>
             {
-                await _emailStatusCheckDispatcher.DispatchAsync(email.NotificationId, operationId);
+                await _emailStatusCheckDispatcher.DispatchAsync(alternateId);
             },
             async emailSendFailResponse =>
             {
@@ -54,8 +54,7 @@ public class SendingService(
                 async composedResult =>
                 {
                     await _emailStatusCheckDispatcher.DispatchAsync(
-                        email.NotificationId,
-                        composedResult.OperationId,
+                        composedResult.AlternateId,
                         composedResult.TotalAttachmentSizeBytes);
                 },
                 async emailSendFailResponse =>

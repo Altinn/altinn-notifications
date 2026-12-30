@@ -11,16 +11,17 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.EmailNotificationsController
 {
-    public sealed class GetTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>, IAsyncLifetime
+    [Collection(nameof(IntegrationTestContainersCollection))]
+    public sealed class GetTests : IAsyncLifetime
     {
         private readonly string _basePath;
-        private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+        private readonly IntegrationTestWebApplicationFactory _factory;
         private readonly List<Guid> _orderIdsToDelete;
 
-        public GetTests(IntegrationTestWebApplicationFactory<Program> factory)
+        public GetTests(IntegrationTestApiAsbContainersFixture fixture)
         {
             _basePath = $"/notifications/api/v1/orders";
-            _factory = factory;
+            _factory = fixture.WebHost;
             _orderIdsToDelete = new List<Guid>();
         }
 

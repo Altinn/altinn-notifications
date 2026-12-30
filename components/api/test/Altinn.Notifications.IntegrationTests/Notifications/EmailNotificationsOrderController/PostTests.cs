@@ -12,11 +12,12 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.EmailNotificationsOrderController;
 
-public sealed class PostTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>, IAsyncLifetime
+[Collection(nameof(IntegrationTestContainersCollection))]
+public sealed class PostTests : IAsyncLifetime
 {
     private const string _basePath = "/notifications/api/v1/orders/email";
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     private readonly string _serializedOrderRequestExt;
     private readonly string _serializedOrderRequestWithoutSendersRefExt;
@@ -25,9 +26,9 @@ public sealed class PostTests : IClassFixture<IntegrationTestWebApplicationFacto
 
     private readonly List<Guid> _ordersToDelete = [];
 
-    public PostTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public PostTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         EmailNotificationOrderRequestExt orderRequestExt = new()
         {
             Body = "email-body",

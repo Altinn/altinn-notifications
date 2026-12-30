@@ -34,7 +34,8 @@ namespace Altinn.Notifications.IntegrationTests.Notifications.TestingControllers
 /// <summary>
 /// Integration tests for the <see cref="FutureOrdersController"/>.
 /// </summary>
-public class FutureOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class FutureOrdersControllerTests
 {
     private const string BasePath = "/notifications/api/v1/future/orders";
 
@@ -44,14 +45,14 @@ public class FutureOrdersControllerTests : IClassFixture<IntegrationTestWebAppli
         Converters = { new JsonStringEnumConverter() }
     };
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FutureOrdersControllerTests"/> class.
     /// </summary>
-    public FutureOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public FutureOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]
@@ -1019,10 +1020,10 @@ public class FutureOrdersControllerTests : IClassFixture<IntegrationTestWebAppli
         Assert.Equal(request.ConditionEndpoint, capturedRequest.ConditionEndpoint);
         Assert.Equal(request.RequestedSendTime, capturedRequest.RequestedSendTime);
         Assert.NotNull(capturedRequest.Reminders);
-        Assert.Single(capturedRequest.Reminders);
-        Assert.Equal(3, capturedRequest.Reminders[0].DelayDays);
-        Assert.Equal("reminder-ref-1", capturedRequest.Reminders[0].SendersReference);
-        Assert.Equal(request.RequestedSendTime.AddDays(3), capturedRequest.Reminders[0].RequestedSendTime);
+        var capturedReminder = Assert.Single(capturedRequest.Reminders);
+        Assert.Equal(3, capturedReminder.DelayDays);
+        Assert.Equal("reminder-ref-1", capturedReminder.SendersReference);
+        Assert.Equal(request.RequestedSendTime.AddDays(3), capturedReminder.RequestedSendTime);
     }
 
     [Fact]

@@ -17,7 +17,8 @@ using Xunit;
 
 namespace Altinn.Notifications.IntegrationTests.Notifications.NotificationLogController;
 
-public class NotificationLogControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class NotificationLogControllerTests
 {
     private const string _basePath = "/notifications/api/v1/future/log";
     private const string _enduserBasePath = "/notifications/api/v1/future/enduser/log";
@@ -31,11 +32,11 @@ public class NotificationLogControllerTests : IClassFixture<IntegrationTestWebAp
 
     private readonly JsonSerializerOptions _options;
     private readonly Mock<INotificationLogService> _serviceMock;
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public NotificationLogControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public NotificationLogControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
 
         _options = new JsonSerializerOptions
         {
