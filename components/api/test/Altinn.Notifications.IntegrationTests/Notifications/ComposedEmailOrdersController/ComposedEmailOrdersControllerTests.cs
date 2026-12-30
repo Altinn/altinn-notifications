@@ -27,7 +27,8 @@ namespace Altinn.Notifications.IntegrationTests.Notifications.TestingControllers
 /// <summary>
 /// Integration tests for the <see cref="ComposedEmailOrdersController"/>.
 /// </summary>
-public class ComposedEmailOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class ComposedEmailOrdersControllerTests
 {
     private const string _basePath = "/notifications/api/v1/future/orders/composed-email";
     private const string _validScope = "altinn:serviceowner/notifications.composedemail.create";
@@ -42,14 +43,14 @@ public class ComposedEmailOrdersControllerTests : IClassFixture<IntegrationTestW
         new Uri("https://altinnstorageaccount.blob.core.windows.net/attachments/contract.pdf" +
         "?se=2099-01-01T00%3A00%3A00Z&sp=r&sr=b&spr=https&sig=fakesignature");
 
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ComposedEmailOrdersControllerTests"/> class.
     /// </summary>
-    public ComposedEmailOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public ComposedEmailOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
     }
 
     [Fact]

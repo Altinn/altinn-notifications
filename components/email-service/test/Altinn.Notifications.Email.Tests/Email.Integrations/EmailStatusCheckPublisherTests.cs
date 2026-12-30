@@ -20,8 +20,7 @@ public class EmailStatusCheckPublisherTests
     public async Task DispatchAsync_ValidArgs_SendsCommandWithCorrectFields()
     {
         // Arrange
-        var notificationId = Guid.NewGuid();
-        const string operationId = "AD9B56A3-2C46-4B22-B090-70CB7B104E2E";
+        var alternateId = Guid.NewGuid();
 
         var dateTimeMock = new Mock<IDateTimeService>();
         dateTimeMock.Setup(d => d.UtcNow()).Returns(_fixedTime);
@@ -42,22 +41,21 @@ public class EmailStatusCheckPublisherTests
         var emailStatusCheckPublisher = new EmailStatusCheckPublisher(CreateServiceProvider(messageBusMock.Object), dateTimeMock.Object);
 
         // Act
-        await emailStatusCheckPublisher.DispatchAsync(notificationId, operationId);
+        await emailStatusCheckPublisher.DispatchAsync(alternateId);
 
         // Assert
         messageBusMock.Verify(b => b.SendAsync(It.IsAny<CheckEmailSendStatusCommand>(), It.IsAny<DeliveryOptions?>()), Times.Once);
 
         Assert.NotNull(capturedCommand);
-        Assert.Equal(operationId, capturedCommand.SendOperationId);
+        Assert.Equal(alternateId, capturedCommand.AlternateId);
         Assert.Equal(_fixedTime, capturedCommand.LastCheckedAtUtc);
-        Assert.Equal(notificationId, capturedCommand.NotificationId);
 
         Assert.NotNull(capturedOptions);
         Assert.Equal(TimeSpan.FromMilliseconds(8000), capturedOptions.ScheduleDelay);
     }
 
     [Fact]
-    public async Task DispatchAsync_NullOperationId_ThrowsArgumentNullException()
+    public async Task DispatchAsync_EmptyAlternateId_ThrowsArgumentOutOfRangeException()
     {
         // Arrange
         var messageBusMock = new Mock<IMessageBus>();
@@ -65,33 +63,7 @@ public class EmailStatusCheckPublisherTests
         var emailStatusCheckPublisher = new EmailStatusCheckPublisher(CreateServiceProvider(messageBusMock.Object), dateTimeMock.Object);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentNullException>(() => emailStatusCheckPublisher.DispatchAsync(Guid.NewGuid(), null!));
-    }
-
-    [Fact]
-    public async Task DispatchAsync_EmptyNotificationId_ThrowsArgumentOutOfRangeException()
-    {
-        // Arrange
-        var messageBusMock = new Mock<IMessageBus>();
-        var dateTimeMock = new Mock<IDateTimeService>();
-        var emailStatusCheckPublisher = new EmailStatusCheckPublisher(CreateServiceProvider(messageBusMock.Object), dateTimeMock.Object);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => emailStatusCheckPublisher.DispatchAsync(Guid.Empty, "some-operation-id"));
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public async Task DispatchAsync_WhitespaceOperationId_ThrowsArgumentException(string operationId)
-    {
-        // Arrange
-        var messageBusMock = new Mock<IMessageBus>();
-        var dateTimeMock = new Mock<IDateTimeService>();
-        var emailStatusCheckPublisher = new EmailStatusCheckPublisher(CreateServiceProvider(messageBusMock.Object), dateTimeMock.Object);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() => emailStatusCheckPublisher.DispatchAsync(Guid.NewGuid(), operationId));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => emailStatusCheckPublisher.DispatchAsync(Guid.Empty));
     }
 
     private static ServiceProvider CreateServiceProvider(IMessageBus messageBus)

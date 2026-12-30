@@ -16,6 +16,11 @@ public static class ErrorTypes
     public const string ExcessiveCallVolumeErrorCode = "TooManyRequests";
 
     /// <summary>
+    /// The error code returned when an ACS operation ID has already been used.
+    /// </summary>
+    public const string OperationIdAlreadyExists = "OperationIdAlreadyExists";
+
+    /// <summary>
     /// The error code returned when the email recipient is found on the suppression list of ACS
     /// </summary>
     public const string RecipientsSuppressedErrorCode = "EmailDroppedAllRecipientsSuppressed";
