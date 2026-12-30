@@ -1,14 +1,14 @@
 ﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-
 using Altinn.Notifications.Sms.Core.Status;
-
+using Altinn.Notifications.Sms.IntegrationTests.Infrastructure;
 using Moq;
 
 namespace Altinn.Notifications.Sms.IntegrationTests.DeliveryReportController;
 
-public class DeliveryReportControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Controllers.DeliveryReportController>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class DeliveryReportControllerTests(IntegrationTestSmsAsbContainersFixture fixture)
 {
     private const string _basePath = "/notifications/sms/api/v1/reports";
 
@@ -17,12 +17,7 @@ public class DeliveryReportControllerTests : IClassFixture<IntegrationTestWebApp
 
     private readonly string _drMessageString = "<?xml version=\"1.0\"?><!DOCTYPE MSGLST SYSTEM \"pswincom_report_request.dtd\"><MSGLST><MSG><ID>1</ID><REF>984342374</REF><RCV>4512345678</RCV><STATE>DELIVRD</STATE><DELIVERYTIME>2006.02.23 15:23:23</DELIVERYTIME></MSG></MSGLST>";
 
-    private readonly IntegrationTestWebApplicationFactory<Controllers.DeliveryReportController> _factory;
-
-    public DeliveryReportControllerTests(IntegrationTestWebApplicationFactory<Controllers.DeliveryReportController> factory)
-    {
-        _factory = factory;
-    }
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
 
     [Fact]
     public async Task Post_MissingBearerToken_Unauthorized()

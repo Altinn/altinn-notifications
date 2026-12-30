@@ -24,17 +24,18 @@ using Xunit;
 
 namespace Altinn.Notifications.Tests.Notifications.TestingControllers;
 
-public class ShipmentControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class ShipmentControllerTests
 {
     private readonly JsonSerializerOptions _options;
     private readonly Guid _shipmentId = Guid.NewGuid();
     private readonly Mock<INotificationDeliveryManifestService> _serviceMock;
     private const string _basePath = "/notifications/api/v1/future/shipment";
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
-    public ShipmentControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public ShipmentControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
 
         _options = new JsonSerializerOptions
         {

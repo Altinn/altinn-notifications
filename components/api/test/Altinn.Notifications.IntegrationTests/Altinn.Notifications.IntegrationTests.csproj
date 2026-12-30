@@ -8,6 +8,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Altinn.Authorization.ProblemDetails" />
+		<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+		<PackageReference Include="Moq" />
 		<PackageReference Include="OpenTelemetry.Extensions.Hosting" />
 	</ItemGroup>
 
@@ -19,11 +21,22 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Content Include="appsettings.IntegrationTest.json">
+		<Content Include="appsettings.integrationtest.json">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 			<ExcludeFromSingleFile>true</ExcludeFromSingleFile>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Include="..\..\..\shared\test\Altinn.Notifications.Shared.TestInfrastructure\container-images.json"
+			  Link="container-images.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+
+		<None Include="Infrastructure\config.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
 	</ItemGroup>
 
 	<ItemGroup>

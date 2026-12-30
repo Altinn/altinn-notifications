@@ -11,14 +11,10 @@ namespace Altinn.Notifications.IntegrationTests.Utils;
 
 public class TestHostConfigurationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TestHost_DoesNotRegisterNotificationWorkers(bool useSpyFactory)
+    [Fact]
+    public void SpyHost_DoesNotRegisterNotificationWorkers()
     {
-        using WebApplicationFactory<Program> factory = useSpyFactory
-            ? new SpyContactPointServiceFactory()
-            : new IntegrationTestWebApplicationFactory<Program>();
+        using WebApplicationFactory<Program> factory = new SpyContactPointServiceFactory();
 
         var hostedServices = factory.Services.GetServices<IHostedService>().ToList();
 

@@ -24,7 +24,8 @@ namespace Altinn.Notifications.IntegrationTests.Notifications.TestingControllers
 /// <summary>
 /// Integration tests for the <see cref="Controllers.InstantOrdersController"/>.
 /// </summary>
-public class InstantOrdersControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Program>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class InstantOrdersControllerTests
 {
     private const string BasePath = "/notifications/api/v1/future/orders/instant";
     private const string NotificationCreationScope = "altinn:serviceowner/notifications.create";
@@ -42,14 +43,14 @@ public class InstantOrdersControllerTests : IClassFixture<IntegrationTestWebAppl
     private const string ValidSendersReference = "89F4BE02-2722-4E77-87AC-23081CC6365D";
 
     private readonly JsonSerializerOptions _options;
-    private readonly IntegrationTestWebApplicationFactory<Program> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InstantOrdersControllerTests"/> class.
     /// </summary>
-    public InstantOrdersControllerTests(IntegrationTestWebApplicationFactory<Program> factory)
+    public InstantOrdersControllerTests(IntegrationTestApiAsbContainersFixture fixture)
     {
-        _factory = factory;
+        _factory = fixture.WebHost;
         _options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,

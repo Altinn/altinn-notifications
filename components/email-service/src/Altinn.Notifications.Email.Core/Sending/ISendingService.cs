@@ -10,6 +10,7 @@ public interface ISendingService
     /// </summary>
     /// <param name="email">The email to send.</param>
     /// <param name="cancellationToken">A token to observe for cancellation requests.</param>
+    /// <exception cref="Exceptions.EmailSendNetworkException">Propagated when a transient HTTP exception escapes the ACS send call. Wolverine will retry.</exception>
     Task SendAsync(Email email, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -18,5 +19,6 @@ public interface ISendingService
     /// <param name="email">The composed email with SAS-referenced attachments.</param>
     /// <param name="cancellationToken">A token to observe for cancellation requests.</param>
     /// <exception cref="Exceptions.AttachmentDownloadException">Propagated when a transient network or HTTP error occurs downloading an attachment. Wolverine will retry.</exception>
+    /// <exception cref="Exceptions.EmailSendNetworkException">Propagated when a transient HTTP exception escapes the ACS send call. Wolverine will retry.</exception>
     Task SendComposedAsync(ComposedEmail email, CancellationToken cancellationToken = default);
 }

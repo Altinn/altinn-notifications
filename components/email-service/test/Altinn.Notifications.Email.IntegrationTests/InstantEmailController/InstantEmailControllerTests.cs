@@ -1,31 +1,23 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
 using Altinn.Notifications.Email.Core.Sending;
+using Altinn.Notifications.Email.IntegrationTests.Infrastructure;
 using Altinn.Notifications.Email.Models.InstantEmail;
 
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-
 using Moq;
-
 using Xunit;
 
 namespace Altinn.Notifications.Email.IntegrationTests.InstantEmailController;
 
-public class InstantEmailControllerTests : IClassFixture<IntegrationTestWebApplicationFactory<Controllers.InstantEmailController>>
+[Collection(nameof(IntegrationTestContainersCollection))]
+public class InstantEmailControllerTests(IntegrationTestEmailContainersFixture fixture)
 {
-    private readonly IntegrationTestWebApplicationFactory<Controllers.InstantEmailController> _factory;
+    private readonly IntegrationTestWebApplicationFactory _factory = fixture.WebHost;
     private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
-
-    public InstantEmailControllerTests(IntegrationTestWebApplicationFactory<Controllers.InstantEmailController> factory)
-    {
-        _factory = factory;
-    }
 
     [Fact]
     public void InstantEmailController_HasApiExplorerSettingsWithIgnoreApiTrue()
@@ -279,12 +271,8 @@ public class InstantEmailControllerTests : IClassFixture<IntegrationTestWebAppli
 
     private HttpClient GetTestClient(ISendingService sendingService)
     {
-        return _factory.WithWebHostBuilder(builder =>
-        {
-            builder.ConfigureTestServices(services =>
-            {
-                services.AddSingleton(sendingService);
-            });
-        }).CreateClient();
+        fixture.ResetInstalledMocks();
+        fixture.InstallService(sendingService);
+        return _factory.CreateClient();
     }
 }

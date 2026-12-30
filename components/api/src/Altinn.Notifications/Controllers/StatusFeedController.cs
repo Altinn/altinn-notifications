@@ -5,12 +5,14 @@ using Altinn.Notifications.Core.Services.Interfaces;
 using Altinn.Notifications.Extensions;
 using Altinn.Notifications.Mappers;
 using Altinn.Notifications.Models.Status;
+using Altinn.Notifications.Swagger.Examples;
 using Altinn.Notifications.Validators.Extensions;
 
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
+using Swashbuckle.AspNetCore.Filters;
 
 namespace Altinn.Notifications.Controllers;
 
@@ -34,6 +36,7 @@ public class StatusFeedController(IStatusFeedService statusFeedService, IValidat
     [HttpGet("feed")]
     [Consumes("application/json")]
     [Produces("application/json")]
+    [SwaggerResponseExample(200, typeof(StatusFeedExtListExample))]
     [SwaggerResponse(200, "Successfully retrieved status feed entries", typeof(List<StatusFeedExt>))]
     [SwaggerResponse(499, "Request terminated - The client disconnected or cancelled the request", typeof(AltinnProblemDetails))]
     public async Task<ActionResult<List<StatusFeedExt>>> GetStatusFeed([FromQuery] GetStatusFeedRequestExt statusFeedRequest)
