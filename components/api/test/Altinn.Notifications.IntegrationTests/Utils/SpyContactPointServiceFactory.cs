@@ -49,7 +49,7 @@ public class SpyContactPointServiceFactory : WebApplicationFactory<Program>
             {
                 ["WolverineSettings:ServiceBusConnectionString"] = "Endpoint=sb://fake.servicebus.windows.net/;SharedAccessKeyName=test;SharedAccessKey=ZmFrZQ==",
 
-                // The database is migrated once by PostgreSqlMigrationFixture. Yuniql keeps its
+                // The database is migrated once by IntegrationTestApiAsbContainersFixture. Yuniql keeps its
                 // configuration in a process-wide singleton, so test hosts starting in parallel
                 // must not run migrations themselves.
                 ["PostgreSQLSettings:EnableDBConnection"] = "false"
