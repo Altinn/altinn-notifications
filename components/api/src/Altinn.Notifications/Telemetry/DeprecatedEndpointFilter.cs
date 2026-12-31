@@ -61,11 +61,7 @@ public sealed class DeprecatedEndpointFilter(ILogger<DeprecatedEndpointFilter> l
     /// </summary>
     private static string SanitizeForLog(string? value)
     {
-        if (string.IsNullOrEmpty(value))
-        {
-            return "unknown";
-        }
-
-        return string.Concat(value.Where(c => !char.IsControl(c)));
+        string sanitized = value.SanitizeForLog();
+        return sanitized.Length == 0 ? "unknown" : sanitized;
     }
 }

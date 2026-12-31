@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 
 using Altinn.Common.AccessToken.Configuration;
+using Altinn.Notifications.Extensions;
 
 using AltinnCore.Authentication.Constants;
 
@@ -50,9 +51,9 @@ public class OrgExtractorMiddleware
             {
                 _logger.LogWarning(
                     "Rejected request to {Path}: platform access token issuer {AccessTokenOrg} does not match bearer token org {BearerTokenOrg}.",
-                    context.Request.Path,
-                    accessTokenOrg,
-                    bearerTokenOrg);
+                    context.Request.Path.Value.SanitizeForLog(),
+                    accessTokenOrg.SanitizeForLog(),
+                    bearerTokenOrg.SanitizeForLog());
 
                 await Results.Problem(
                     statusCode: StatusCodes.Status403Forbidden,

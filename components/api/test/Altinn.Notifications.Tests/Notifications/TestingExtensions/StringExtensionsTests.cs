@@ -32,4 +32,19 @@ public class StringExtensionsTests
         var result = testString.DoesNotContainUrl();
         Assert.Equal(expectedResult, result);
     }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("", "")]
+    [InlineData("ttd", "ttd")]
+    [InlineData("/notifications/api/v1/orders", "/notifications/api/v1/orders")]
+    [InlineData("ttd\r\nFake log entry", "ttdFake log entry")]
+    [InlineData("ttd\nFake log entry", "ttdFake log entry")]
+    [InlineData("\u001b[31mred\u001b[0m", "[31mred[0m")]
+    [InlineData("tab\tseparated", "tabseparated")]
+    [InlineData("æøå 🙂", "æøå 🙂")]
+    public void SanitizeForLog_RemovesControlCharacters(string? value, string expected)
+    {
+        Assert.Equal(expected, value.SanitizeForLog());
+    }
 }
