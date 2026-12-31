@@ -35,6 +35,7 @@ The extensions add the mocks with `AddDotnetProject` and return `IResourceBuilde
 | `WithTriggers` | Lets the control panel call the API's trigger endpoints, and adds **Run trigger**, **Pause triggers** and **Resume triggers**. |
 | `WithTestMessageCommands` | **Send test SMS** and **Send test email**, which order an instant message from the API with a token from the mock token issuer. |
 | `WithQueueStatusCommand` | **Set queue status** on the Service Bus emulator's resource, which suspends a queue. It is enabled while the emulator is healthy. |
+| `WithQueueResources` | A child resource of the emulator for each queue in its `config.json`, with the status and message counts in its State column and properties, read every 5 seconds, and commands that set the status. Works with the Microsoft emulator and OpenServiceBus. |
 | `WithActiveSettings` | Shows settings and their values as properties of a resource in the dashboard. |
 | `AddMockAuth` / `WithMockAuth` | The mock token issuer, and makes a service trust its tokens. |
 | `AddAcsMock` / `WithAcsMock` | The ACS mock, and makes the email service send to it with the mock's access key. |

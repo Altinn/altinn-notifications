@@ -1,0 +1,75 @@
+# OpenTelemetry Collector between OpenServiceBus and the Aspire dashboard, from docker-compose.openservicebus.yaml.
+# OpenServiceBus reports every queue as one service, servicebus, with the queue in messaging.destination.name. The dashboard shows
+# telemetry on a resource's pages when its service.name is the resource's name, and the app host names each queue's resource after
+# the queue. So this gives the broker's telemetry for each queue the queue's name as service.name:
+# - metrics go to the dashboard twice: as sent, so servicebus keeps the totals for all queues, and split by queue;
+# - spans are only split by queue, since the same span twice would show up twice in the trace.
+# A queue's dead-letter queues, e.g. altinn.notifications.sms.send/$DeadLetterQueue, count as the queue, with the rest of the name
+# ($DeadLetterQueue) in the subqueue attribute. Dead-letter counts name their queue in messaging.servicebus.dead_letter_source instead
+# of messaging.destination.name. Telemetry from other services, such as servicebus-explorer, passes through unchanged.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  transform/queue-name:
+    error_mode: ignore
+    metric_statements:
+      - statements:
+          - set(datapoint.attributes["messaging.destination.name"], datapoint.attributes["messaging.servicebus.dead_letter_source"]) where datapoint.attributes["messaging.destination.name"] == nil
+          - set(datapoint.attributes["subqueue"], datapoint.attributes["messaging.destination.name"]) where IsMatch(datapoint.attributes["messaging.destination.name"], "/")
+          - replace_pattern(datapoint.attributes["subqueue"], "^[^/]+/", "")
+          - replace_pattern(datapoint.attributes["messaging.destination.name"], "/.*$", "")
+    trace_statements:
+      - statements:
+          - set(span.attributes["subqueue"], span.attributes["messaging.destination.name"]) where IsMatch(span.attributes["messaging.destination.name"], "/")
+          - replace_pattern(span.attributes["subqueue"], "^[^/]+/", "")
+          - replace_pattern(span.attributes["messaging.destination.name"], "/.*$", "")
+
+  filter/queue-metrics:
+    error_mode: ignore
+    metrics:
+      datapoint:
+        - resource.attributes["service.name"] != "servicebus"
+        - attributes["messaging.destination.name"] == nil
+
+  groupbyattrs/queue:
+    keys:
+      - messaging.destination.name
+
+  # The broker's service.instance.id goes too: the dashboard does not put spans with an instance id on the queue's Traces page.
+  transform/queue-service:
+    error_mode: ignore
+    metric_statements:
+      - statements:
+          - delete_key(resource.attributes, "service.instance.id") where resource.attributes["service.name"] == "servicebus" and resource.attributes["messaging.destination.name"] != nil
+          - set(resource.attributes["service.name"], resource.attributes["messaging.destination.name"]) where resource.attributes["service.name"] == "servicebus" and resource.attributes["messaging.destination.name"] != nil
+    trace_statements:
+      - statements:
+          - delete_key(resource.attributes, "service.instance.id") where resource.attributes["service.name"] == "servicebus" and resource.attributes["messaging.destination.name"] != nil
+          - set(resource.attributes["service.name"], resource.attributes["messaging.destination.name"]) where resource.attributes["service.name"] == "servicebus" and resource.attributes["messaging.destination.name"] != nil
+
+exporters:
+  otlp_http/dashboard:
+    endpoint: ${env:DASHBOARD_OTLP_ENDPOINT}
+    # The dashboard does not unpack gzip, the exporter's default, and answers 500.
+    compression: none
+    headers:
+      x-otlp-api-key: ${env:DASHBOARD_OTLP_API_KEY}
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/dashboard]
+    metrics/queues:
+      receivers: [otlp]
+      processors: [transform/queue-name, filter/queue-metrics, groupbyattrs/queue, transform/queue-service]
+      exporters: [otlp_http/dashboard]
+    traces:
+      receivers: [otlp]
+      processors: [transform/queue-name, groupbyattrs/queue, transform/queue-service]
+      exporters: [otlp_http/dashboard]

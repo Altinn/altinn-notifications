@@ -70,6 +70,68 @@ public class QueueStatusSetterTests
     }
 
     [Fact]
+    public async Task GetState_ReadsTheStatusAndTheMessageCounts()
+    {
+        _admin.Setup(a => a.GetQueueAsync(Queue, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(QueueWithStatus(EntityStatus.ReceiveDisabled), Mock.Of<Response>()));
+        var runtime = ServiceBusModelFactory.QueueRuntimeProperties(
+            name: Queue,
+            activeMessageCount: 12,
+            scheduledMessageCount: 3,
+            deadLetterMessageCount: 1,
+            transferDeadLetterMessageCount: 0,
+            transferMessageCount: 0,
+            totalMessageCount: 16,
+            sizeInBytes: 0,
+            createdAt: default,
+            updatedAt: default,
+            accessedAt: default);
+        _admin.Setup(a => a.GetQueueRuntimePropertiesAsync(Queue, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(runtime, Mock.Of<Response>()));
+
+        var state = await new QueueStatusSetter(_admin.Object).GetStateAsync(Queue, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new QueueState("ReceiveDisabled", 12, 1, 3), state);
+    }
+
+    [Fact]
+    public async Task GetState_EmulatorDoesNotAnswer_IsUnknown()
+    {
+        _admin.Setup(a => a.GetQueueAsync(Queue, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Connection refused"));
+
+        var state = await new QueueStatusSetter(_admin.Object).GetStateAsync(Queue, TestContext.Current.CancellationToken);
+
+        Assert.Same(QueueState.Unknown, state);
+    }
+
+    [Theory]
+    [InlineData("Active", 0, 0, "Active", "success")]
+    [InlineData("ReceiveDisabled", 12, 0, "ReceiveDisabled · 12 waiting", "warning")]
+    [InlineData("SendDisabled", 0, 2, "SendDisabled · 2 dead-lettered", "warning")]
+    [InlineData("Disabled", 5, 1, "Disabled · 5 waiting · 1 dead-lettered", "error")]
+    [InlineData("Unknown", 0, 0, "Unknown", null)]
+    public void QueueState_ShowsTheStatusAndTheWaitingMessages(string status, long active, long deadLetter, string text, string? style)
+    {
+        var state = new QueueState(status, active, deadLetter, 0);
+
+        Assert.Equal(text, state.Text);
+        Assert.Equal(style, state.Style);
+    }
+
+    [Fact]
+    public void QueueState_PropertiesHoldTheCounts()
+    {
+        var properties = new QueueState("Active", 4, 2, 1).ToProperties(Queue).ToDictionary(p => p.Name, p => p.Value);
+
+        Assert.Equal(Queue, properties["queue.name"]);
+        Assert.Equal("Active", properties["queue.status"]);
+        Assert.Equal(4L, properties["queue.active"]);
+        Assert.Equal(2L, properties["queue.deadletter"]);
+        Assert.Equal(1L, properties["queue.scheduled"]);
+    }
+
+    [Fact]
     public void ReadQueues_ListsTheQueuesInTheEmulatorsConfig()
     {
         string config = """
