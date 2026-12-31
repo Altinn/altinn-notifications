@@ -44,7 +44,13 @@ public static class WebApplicationExtensions
                     Workspace = fullWorkspacePath,
                     ConnectionString = connectionString,
                     IsAutoCreateDatabase = false,
-                    IsDebug = settings.EnableDebug
+                    IsDebug = settings.EnableDebug,
+
+                    // Commit each version on its own instead of running all pending versions in one
+                    // transaction. PostgreSQL only lets a new enum value be used after the transaction
+                    // that added it has committed (error 55P04), so a version that adds an enum value must
+                    // be committed before a later version uses it. See e.g. Migration/v1.19.1.
+                    TransactionMode = "version"
                 });
         }
     }
